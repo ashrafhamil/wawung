@@ -36,7 +36,7 @@ let said = new WeakMap(), oopsT = 0;
 const custLook = c => c.reg != null ? REGS[c.reg].L : randLook(c.look);
 function chatter() {
   for (const c of G.cust) {
-    let s = said.get(c); if (!s) said.set(c, s = { n: 0, r: .92 + (c.look % 17) / 100, L: custLook(c) }); const p = c.pat / c.max, L = s.L;
+    let s = said.get(c); if (!s) said.set(c, s = { n: 0, r: .98 + (c.look % 5) / 100, L: custLook(c) }); const p = c.pat / c.max, L = s.L;
     if (c.state === 'wait') {
       if (!s.n) { s.n = 1; if (Math.random() < .2) voice('hai', 0, save.look[c.seat % shown()]); voice('o-' + c.dish, 0, L, s.r); }
       else if (s.n < 2 && p < .5) { s.n = 2; voice('w-' + c.dish, 0, L, s.r) || voice('wait', 0, L, s.r); } else if (s.n < 3 && p < .24) { s.n = 3; voice('wait', 0, L, s.r); }
