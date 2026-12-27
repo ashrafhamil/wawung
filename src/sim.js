@@ -425,23 +425,28 @@ function stepEvents(G) {
   }
 }
 
+// One tick of walking for one cook. Phones in a room also use it to guess ahead.
+function walkCook(G, p, n) {
+  const c = G.c, rain = hasEv(G, 'rain');
+  p.stun = Math.max(0, p.stun - DT); p.shake = Math.max(0, p.shake - DT); p.bump = Math.max(0, p.bump - DT);
+  let mx = n.x, my = n.y; const m = hyp(mx, my); if (m) { mx /= m; my /= m; } if (p.stun > 0) mx = my = 0;
+  p.moving = !!(mx || my); if (p.moving) { p.fx = mx; p.fy = my; p.walk += DT; } else if (n.face && !p.stun) { p.fx = n.face.x; p.fy = n.face.y; }
+  const sp = 185 * c.speed * (c.perk === 'feet' ? 1.15 : 1), k = (rain || G.loc.id === 'ais') && !c.grip ? .055 : .35;
+  p.vx += (mx * sp - p.vx) * k; p.vy += (my * sp - p.vy) * k; if (Math.abs(p.vx) < 2) p.vx = 0; if (Math.abs(p.vy) < 2) p.vy = 0;
+  const tl = tileAt(G, p.x, p.y);
+  if (G.tide && (tl.k === 'water' || blocked(G, p.x, p.y))) { const dir = p.x < COLS * T / 2 ? -1 : 1; p.x += dir * 260 * DT; p.y = clamp(p.y, T + 15, 6 * T - 15); }
+  else { const on = tl.k === 'belt' && !p.bump, bx = on ? tl.bx * 72 : 0, by = on ? tl.by * 72 : 0; if (G.wind && !c.grip && !p.bump) p.vx += G.wind * .12; movePlayer(G, p, (p.vx + bx) * DT, (p.vy + by) * DT); }
+}
 const IDLE = { x: 0, y: 0, act: false };
 // inputs: one per person, { x, y, act }. A mouse also sends sw, face and aim.
 function step(G, inputs) {
   if (G.over) return;
   G.t += DT; stepEvents(G);
-  const c = G.c, rain = hasEv(G, 'rain');
+  const c = G.c;
   if (G.solo && inputs[0].sw) { G.sel = 1 - G.sel; sfx(G, 'take'); }
   for (let i = 0; i < G.p.length; i++) {
     const p = G.p[i], n = G.solo && i !== G.sel ? IDLE : inputs[whoOf(G, i)]; p.aim = n.aim;
-    p.stun = Math.max(0, p.stun - DT); p.shake = Math.max(0, p.shake - DT); p.bump = Math.max(0, p.bump - DT);
-    let mx = n.x, my = n.y; const m = hyp(mx, my); if (m) { mx /= m; my /= m; } if (p.stun > 0) mx = my = 0;
-    p.moving = !!(mx || my); if (p.moving) { p.fx = mx; p.fy = my; p.walk += DT; } else if (n.face && !p.stun) { p.fx = n.face.x; p.fy = n.face.y; }
-    const sp = 185 * c.speed * (c.perk === 'feet' ? 1.15 : 1), k = (rain || G.loc.id === 'ais') && !c.grip ? .055 : .35;
-    p.vx += (mx * sp - p.vx) * k; p.vy += (my * sp - p.vy) * k; if (Math.abs(p.vx) < 2) p.vx = 0; if (Math.abs(p.vy) < 2) p.vy = 0;
-    const tl = tileAt(G, p.x, p.y);
-    if (G.tide && (tl.k === 'water' || blocked(G, p.x, p.y))) { const dir = p.x < COLS * T / 2 ? -1 : 1; p.x += dir * 260 * DT; p.y = clamp(p.y, T + 15, 6 * T - 15); }
-    else { const on = tl.k === 'belt' && !p.bump, bx = on ? tl.bx * 72 : 0, by = on ? tl.by * 72 : 0; if (G.wind && !c.grip && !p.bump) p.vx += G.wind * .12; movePlayer(G, p, (p.vx + bx) * DT, (p.vy + by) * DT); }
+    walkCook(G, p, n);
     if (n.act) act(G, i);
   }
   for (let i = G.fly.length - 1; i >= 0; i--) {

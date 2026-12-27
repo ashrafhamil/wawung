@@ -1,4 +1,4 @@
-// Who controls what: each person has a device in save.ctrl ('keys', 'mouse' or 'pad0' to 'pad3') and their own keys in save.keys.
+// Who controls what: each person has a device in save.ctrl ('keys', 'mouse', 'touch' or 'pad0' to 'pad3') and their own keys in save.keys.
 const DEFKEYS = [
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', act: 'Space', sw: 'KeyE' }, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', act: 'Enter' },
   { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', act: 'KeyO' }, { up: 'Numpad8', down: 'Numpad5', left: 'Numpad4', right: 'Numpad6', act: 'Numpad0' }];
@@ -25,7 +25,7 @@ function setDevice(i, kind) {
 const held = {}; let acts = [], sws = [], rebind = null, lockUntil = 0;
 const mouse = { x: null, y: 0, order: null };
 const clearKeys = () => { for (const k in held) held[k] = false; acts = []; sws = []; mouse.order = null; };
-function goBack() { if (screenName === 'pause') resume(); else if (screenName === 'comic') comicEnd(); else if (screenName === 'ready') leave(current); else if (screenName === 'map') showTitle(); else if (G && !screenName) pause(); else if (['book', 'settings', 'shop'].includes(screenName)) click(ui.querySelector('[data-back]')); }
+function goBack() { if (screenName === 'pause') resume(); else if (screenName === 'comic') comicEnd(); else if (screenName === 'ready') { if (!isGuest()) leave(current); } else if (screenName === 'map') goHome(); else if (G && !screenName) pause(); else if (['book', 'settings', 'shop', 'room'].includes(screenName)) click(ui.querySelector('[data-back]')); }
 addEventListener('keydown', e => {
   audioOn();
   if (rebind) { e.preventDefault(); if (e.code !== 'Escape' && !/^(Shift|Control|Alt|Meta|Tab|CapsLock|NumLock|KeyM$|F\d)/.test(e.code)) setKey(rebind[0], rebind[1], e.code); rebind = null; showSettings(); return; }
@@ -40,14 +40,14 @@ addEventListener('keydown', e => {
   for (const i of everyone()) if (usesKeys(i)) { if (save.keys[i].act === e.code) acts[i] = true; if (save.keys[i].sw === e.code) sws[i] = true; }
 });
 addEventListener('keyup', e => { held[e.code] = false; });
-addEventListener('blur', () => { clearKeys(); if (G && !screenName) pause(); });
+addEventListener('blur', () => { clearKeys(); if (G && !screenName && !isGuest()) pause(); });
 function setKey(p, a, code) { for (const k of save.keys) for (const n in k) if (k[n] === code) k[n] = save.keys[p][a]; save.keys[p][a] = code; persist(); }
 const click = b => b && b.click();
 
 // ---- Menus, for keys and controllers ----
 function menuKey(code) {
   if (performance.now() < lockUntil) return;
-  if (screenName === 'ready') { for (const i of everyone()) if (usesKeys(i) && save.keys[i].act === code) setReady(i); return; }
+  if (screenName === 'ready') { for (const i of everyone()) if (usesKeys(i) && save.keys[i].act === code) click($('rd' + i)); return; }
   if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || save.keys.some(k => k.act === code)) return menuOk();
   for (const k of save.keys) for (const d of ['up', 'down', 'left', 'right']) if (k[d] === code) return menuMove(d);
 }
@@ -72,7 +72,7 @@ function pollPads() {
     const who = everyone().find(i => padOf(i) === n) ?? -1; if (hit(9)) { goBackOrPause(); return; }
     if (G && !screenName) { if (who >= 0) { if (hit(0) || hit(1) || hit(2) || hit(3)) acts[who] = true; if (hit(4) || hit(5)) sws[who] = true; } return; }
     if (performance.now() < lockUntil) return;
-    if (hit(0)) { audioOn(); if (screenName === 'ready') { if (who >= 0) setReady(who); } else menuOk(); }
+    if (hit(0)) { audioOn(); if (screenName === 'ready') { if (who >= 0) click($('rd' + who)); } else menuOk(); }
     else if (hit(1)) goBack(); else if (!first && x && x !== was.x) menuMove(x > 0 ? 'right' : 'left'); else if (!first && y && y !== was.y) menuMove(y > 0 ? 'down' : 'up');
   });
   if (G && !screenName && everyone().some(padLost)) pause();
@@ -81,7 +81,7 @@ const goBackOrPause = () => { if (screenName === 'pause' || (G && !screenName)) 
 for (const k of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(k, () => { if (screenName === 'settings') showSettings(); else if (screenName === 'ready') startReady(current); });
 
 // ---- Mouse: the cook walks to the pointer, a click uses what is under it ----
-addEventListener('pointermove', e => { const r = $('stage').getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 960 - OX; mouse.y = (e.clientY - r.top) / r.height * 540 - OY; });
+addEventListener('pointermove', e => { if (mouseUser() < 0) return; const r = $('stage').getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * 960 - OX; mouse.y = (e.clientY - r.top) / r.height * 540 - OY; });
 addEventListener('contextmenu', e => { if (G && !screenName) e.preventDefault(); });
 addEventListener('pointerdown', e => {
   audioOn(); const who = mouseUser(); if (!G || screenName || who < 0) return; e.preventDefault();
@@ -119,7 +119,8 @@ function mouseInput(who) {
 }
 
 function readInput(i) {
+  if (save.ctrl[i] === 'net') return netInput(i);
   let o; const n = padOf(i), k = save.keys[i];
-  if (n >= 0) { const g = pads[n]; o = g ? { x: g.mx, y: g.my } : { x: 0, y: 0 }; } else if (usesKeys(i)) o = { x: (held[k.right] ? 1 : 0) - (held[k.left] ? 1 : 0), y: (held[k.down] ? 1 : 0) - (held[k.up] ? 1 : 0) }; else o = mouseInput(i);
+  if (n >= 0) { const g = pads[n]; o = g ? { x: g.mx, y: g.my } : { x: 0, y: 0 }; } else if (save.ctrl[i] === 'touch') o = { x: stick.x, y: stick.y }; else if (usesKeys(i)) o = { x: (held[k.right] ? 1 : 0) - (held[k.left] ? 1 : 0), y: (held[k.down] ? 1 : 0) - (held[k.up] ? 1 : 0) }; else o = mouseInput(i);
   if (acts[i]) o.act = true; o.act = !!o.act; o.sw = !!sws[i]; acts[i] = sws[i] = false; return o;
 }

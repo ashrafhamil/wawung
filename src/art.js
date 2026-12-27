@@ -181,6 +181,7 @@ const ICON = {
   trophy(g) { ring(g, 0, -7, 13, 3.5, '#e09a12', -.4, 3.54); poly(g, [[-10, -15], [10, -15], [7, 2], [-7, 2]], COL.yellow); line(g, 0, 2, 0, 10, 5, '#e09a12'); rr(g, -9, 9, 18, 6, 2, '#8a5a35'); },
   lock(g) { ring(g, 0, -4, 7.500, 4, '#d9ccf5', Math.PI, TAU); rr(g, -11, -4, 22, 18, 4, '#d9ccf5'); circ(g, 0, 4, 3, COL.ink); },
   keys(g) { rr(g, -18, -11, 36, 22, 4, '#54407c'); for (let y = 0; y < 2; y++) for (let x = 0; x < 5; x++) rr(g, -15 + x * 6.2, -8 + y * 6, 4.6, 4.4, 1, '#fff'); rr(g, -8, 4, 16, 4, 1, '#ffc233'); },
+  stick(g) { circ(g, 0, 0, 17, '#54407c'); circ(g, 0, 0, 13, '#fff'); circ(g, 4, -4, 8, '#ffc233'); }, touch(g) { ICON.stick(g); },
   mouse(g) { rr(g, -10, -16, 20, 32, 10, '#54407c'); rr(g, -8, -14, 16, 28, 8, '#fff'); g.save(); g.beginPath(); g.rect(-8, -14, 8, 11); g.clip(); rr(g, -8, -14, 16, 28, 8, '#ffc233'); g.restore(); rr(g, -8, -4, 16, 2, 0, '#54407c'); rr(g, -1, -14, 2, 11, 0, '#54407c'); },
   pad(g) { circ(g, -11, 4, 8, '#54407c'); circ(g, 11, 4, 8, '#54407c'); rr(g, -17, -10, 34, 17, 8, '#54407c'); rr(g, -13, -3, 9, 3, 1, '#fff'); rr(g, -10, -6, 3, 9, 1, '#fff'); circ(g, 6, -1, 2.3, '#ffc233'); circ(g, 12, -1, 2.3, '#ee4f7b'); circ(g, 9, -4.5, 2.3, '#fff'); circ(g, 9, 2.5, 2.3, '#fff'); },
   gear(g) { for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 4); rr(g, -4, -15, 8, 30, 2, '#8b91ad'); g.restore(); } circ(g, 0, 0, 11, '#8b91ad'); circ(g, 0, 0, 5, '#fff'); },
