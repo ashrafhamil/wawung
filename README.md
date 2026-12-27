@@ -6,6 +6,10 @@ Play: https://ashrafhamil.github.io/wawung/
 
 On a laptop or PC, each player can use the keyboard, the mouse or a controller. On a phone, hold it sideways: joystick on the left, action button on the right. Change controls with the gear button.
 
+The Install button on a phone puts the game on the home screen. It then opens full screen and also works without internet, except for online rooms.
+
+After every level each cook gets an achievement, and Share makes a picture of it. The trophy button shows all of them.
+
 ## Play online
 
 One player creates a room and shares the link or the 5-digit number. Up to 4 devices can join, phones and computers mixed. The game runs on the first player's device, and progress is saved there.
@@ -14,7 +18,11 @@ Devices connect directly through [PeerJS](https://github.com/peers/peerjs) (MIT,
 
 ## Build
 
-`node src/build.js` joins the files in `src/` into `index.html`. There is nothing to install.
+`node src/build.js` joins the files in `src/` into `index.html`. `sw.js`, `manifest.webmanifest` and `icons/` are for the installed game. There is nothing to install.
+
+## Saved progress
+
+Progress is kept in the browser on the device and is not uploaded.
 
 ## Voices
 
