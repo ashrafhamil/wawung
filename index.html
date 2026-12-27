@@ -2251,7 +2251,8 @@ function showMedals() {
 
 // ---- Saving to a Google account. Without signing in, everything stays on this device ----
 // CLOUD: the public settings of the Firebase project. The rules there let every person reach only their own save.
-let CLOUD = null;
+// The key is meant to be public. The rules are in firestore.rules.
+let CLOUD = { apiKey: 'AIzaSyAjQScxkuZkmCGWBI-JXIqKjDLhYILfRJs', authDomain: 'wawung-64cdd.firebaseapp.com', projectId: 'wawung-64cdd', appId: '1:367001129906:web:4cbaf7ac41a72d7e72caab' };
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-', LINK = 'wawung-cloud', OLD = 'wawung-before-cloud';
 // What belongs to the device and not to the person
 const LOCAL = ['keys', 'ctrl', 'people', 'mute', 'music', 'voice', 'hints', 'lefty'];
@@ -2284,7 +2285,7 @@ async function pull() {
   if (!api || !user || room || cloudBusy) return; cloudBusy = true; const uid = user.uid; let again = false;
   try {
     const o = await api.read(uid); if (!user || user.uid !== uid) return; cloudNote = ''; const theirs = o && readSave(o), mine = cloudSave(), known = tie && tie.uid === uid;
-    if (!theirs) { setTie({ uid, at: o ? o.at : 0, sum: '' }); again = true; } else if (o.save === mine || (known && tie.at === o.at)) { setTie({ uid, at: o.at, sum: o.save }); again = o.save !== mine; }
+    if (!theirs || (!known && isNew(theirs))) { setTie({ uid, at: o ? o.at : 0, sum: '' }); again = true; } else if (o.save === mine || (known && tie.at === o.at)) { setTie({ uid, at: o.at, sum: o.save }); again = o.save !== mine; }
     else if (isNew(ownSave()) || (known && tie.sum === mine)) rival = { uid, o, sure: true }; else rival = { uid, o };
     pulled = !rival; settle();
   } catch (e) { cloudNote = 'Not synced yet. Check the internet.'; } finally { cloudBusy = false; cloudChanged(); }

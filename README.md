@@ -22,7 +22,7 @@ Devices connect directly through [PeerJS](https://github.com/peers/peerjs) (MIT,
 
 ## Saved progress
 
-Progress is kept in the browser on the device and is not uploaded.
+Progress is kept in the browser on the device. Signing in with Google in the settings is optional. It copies the save (levels, coins, cook names, looks and achievements) to a Firebase project, so it survives a lost phone and works on other devices. `firestore.rules` lets each account reach only its own save.
 
 ## Voices
 
