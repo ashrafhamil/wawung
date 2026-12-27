@@ -19,3 +19,7 @@ Devices connect directly through [PeerJS](https://github.com/peers/peerjs) (MIT,
 ## Voices
 
 The Malay voice lines are synthetic. They were made with [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT), using short reference clips from the Malay part of [FLEURS](https://huggingface.co/datasets/google/fleurs) by Google (CC BY 4.0). The clips were trimmed and filtered.
+
+## Visit counts
+
+The website counts visits with a self-hosted [Umami](https://umami.is), which uses no cookies. Room numbers and cook names are not sent to it. The offline file `wawung.html` counts nothing.
