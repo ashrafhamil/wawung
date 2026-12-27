@@ -1,5 +1,6 @@
 // ---- Phone controls: a joystick under one thumb, buttons under the other ----
-const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches, stick = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
+// Some phones, many Samsungs among them, report a mouse-like pointer that can hover, so the pointer type alone is not enough.
+const TOUCH = navigator.maxTouchPoints > 0 && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600), stick = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
 const touchUser = () => everyone().find(i => save.ctrl[i] === 'touch') ?? -1;
 // A phone has one player on it. The keyboard cannot be the default there.
 if (TOUCH) { save.people = 1; if (save.ctrl[0] === 'keys' || save.ctrl[0] === 'mouse') save.ctrl[0] = 'touch'; } else save.ctrl = save.ctrl.map(c => c === 'touch' ? 'keys' : c);
