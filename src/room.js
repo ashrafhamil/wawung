@@ -63,7 +63,7 @@ function leaveRoom(note) {
   if (!room) return; const r = room, bye = () => { if (r.host) r.all.forEach(m => m.link.send({ t: 'bye' })); else if (r.link) r.link.send({ t: 'bye' }); }; if (!note) bye();
   if (r.host) try { sessionStorage.removeItem('wawung-room'); } catch (e) {}
   // Give the goodbye a moment to go out before the line is cut.
-  const net = r.net; r.net = { close() {} }; dropRoom(); setTimeout(() => net.close(), 400); G = null; paused = false; if (location.hash) history.replaceState(null, '', location.pathname + location.search); if (note) { roomNote = note; typed = r.code; showRooms(); } else showTitle();
+  const net = r.net; r.net = { close() {} }; dropRoom(); setTimeout(() => net.close(), 400); G = null; paused = false; if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); if (note) { roomNote = note; typed = r.code; showRooms(); } else showTitle();
 }
 
 // ---- First player's side ----
@@ -75,7 +75,7 @@ function seat() {
 }
 const inLevel = () => !!G && ['', 'pause'].includes(scene());
 // The screen the others should follow. Settings and the like do not count as a screen of their own.
-const scene = () => screenName === 'settings' && room.scene != null ? room.scene : (room.scene = screenName);
+const scene = () => ['settings', 'poster'].includes(screenName) && room.scene != null ? room.scene : (room.scene = screenName);
 function fromGuest(link, o) {
   if (!room || !room.host) return; let m = room.all.find(m => m.link === link);
   if (o.t === 'hi') {
@@ -88,7 +88,7 @@ function fromGuest(link, o) {
   if (o.t === 'in' && o.g === room.gid) { let q = int(o.q, 0, 1e9); for (const e of list(o.l).slice(0, 60)) { if (q > m.ack && !m.q.some(x => x.q === q)) m.q.push({ q, n: unpackInput(e) }); q++; } m.q.sort((a, b) => a.q - b.q); if (m.q.length > 90) m.q.splice(0, m.q.length - 90); }
   else if (o.t === 'rd' && screenName === 'ready' && m.seat > 0) setReady(m.seat); else if (o.t === 'pause' && G && !screenName) pause(); else if (o.t === 'res' && screenName === 'pause') resume(); else if (o.t === 'bye') { m.on = false; left(m); }
 }
-function reseat() { if (screenName === 'ready') startReady(current); else if (screenName === 'room') showLobby(); else if (screenName !== 'end') { seat(); tellAll(); } }
+function reseat() { if (screenName === 'ready') startReady(current); else if (screenName === 'room') showLobby(); else if (!['end', 'poster'].includes(screenName)) { seat(); tellAll(); } }
 function left(m) { if (inLevel()) pop({ txt: (m.name || 'A cook') + ' left', x: 480, y: 220, size: 24, life: 2.5 }); else reseat(); }
 let sayT = 0; const tellAll = () => { if (room && room.host && !sayT) sayT = setTimeout(() => { sayT = 0; if (room && room.host) { room.rev++; room.all.forEach(sayTo); } }, 0); };
 function sayTo(m) {
@@ -141,7 +141,7 @@ function fromHost(o) {
 }
 const cleanNote = s => String(s || 'Could not join').slice(0, 60);
 function follow() {
-  const st = room.st; if (!st) return; if (st.me < 0) return showWait(st.scr === 'play' || st.scr === 'pause' || st.scr === 'end' ? 'You join at the next level' : 'Joining');
+  const st = room.st; if (!st || (screenName === 'poster' && ['end', 'pick', 'comic', 'lobby'].includes(st.scr))) return; if (st.me < 0) return showWait(st.scr === 'play' || st.scr === 'pause' || st.scr === 'end' ? 'You join at the next level' : 'Joining');
   if (st.scr === 'comic') { const key = st.comic.join(); if (room.read === key) { if (screenName !== 'comic') showWait('Get ready'); return; } const pages = pagesFor(st.comic); if (!pages.length) return showWait('Get ready'); room.read = key; return showComic(pages, follow, st.comic); }
   if (st.scr === 'lobby') { room.read = ''; return showLobby(); }
   if (st.scr === 'pick') { if (screenName !== 'comic') showWait(nameOf(0) + ' is picking a level'); return; }
@@ -155,9 +155,13 @@ function follow() {
 const pagesFor = keys => list(keys).flatMap(k => k === 'end' ? STORY.end : /^b\d+0$/.test(k) && +String(k).slice(1) <= 99999 ? bossPage(+String(k).slice(1)) : Number.isInteger(k) && STORY[k] ? STORY[k] : []);
 function guestPause() { paused = true; show('pause', `<div class="panel small"><h2>Paused</h2><button class="main" data-a="res">Play</button><button data-a="set">Controls</button><button data-a="quit">Leave room</button></div>`, { set: () => showSettings(() => { screenName = ''; if (room && room.st.scr === 'pause') guestPause(); else follow(); }), res: resume, quit: () => leaveRoom() }); }
 function guestEnd(d) {
-  const r = d.r || {}, pts = list(r.points).slice(0, save.people).map(v => int(v, -1e6, 1e6)), top = list(r.top), lost = r.beat === false; G = null; SFX[lost ? 'lost' : 'win'](); voice(lost ? 'late' : 'bye', 1);
-  show('end', `<div class="panel"><header>${stars(int(r.stars, 0, 3), 60)}<span class="tot">${icon('smile', 28)}${int(d.served, 0, 1e6)} / ${int(d.total, 0, 1e6)}</span><span class="tot">${icon('coin', 28)}${int(r.money, 0, 1e9)}</span></header>${r.rival != null ? duelRow(int(d.served, 0, 1e6), int(r.rival, 0, 1e6), lost, int(d.night, 1, 9999)) : ''}
-    ${pts.length > 1 ? `<div class="whos">${pts.map((_, i) => scoreRow(i, pts, top)).join('')}</div>` : ''}${d.forfeit && save.people > int(d.forfeit[0], 0, 9) ? `<p class="forfeit"><span><strong>${esc(nameOf(int(d.forfeit[0], 0, 3)))}</strong> ${esc(FORFEITS[int(d.forfeit[1], 0, FORFEITS.length - 1)])}</span></p>` : ''}<p class="wait">Waiting for ${esc(nameOf(0))}</p></div>`, {}, 600);
+  const r = d.r || {}, pts = list(r.points).slice(0, save.people).map(v => int(v, -1e6, 1e6)), top = list(r.top), lost = r.beat === false, fresh = room.ended !== room.st.gid; G = null;
+  if (fresh) {
+    room.ended = room.st.gid; SFX[lost ? 'lost' : 'win'](); voice(lost ? 'late' : 'bye', 1); const night = int(d.night, 1, 9999);
+    feat = makeFeat({ night, city: CITIES.some(x => x.id === d.city) ? d.city : CITIES[chapterOf(night)].id, daily: !!r.daily, stars: int(r.stars, 0, 3), served: int(d.served, 0, 1e6), total: int(d.total, 0, 1e6), money: int(r.money, 0, 1e9) }, cleanAwards(r.medals, pts)); earn(feat.cooks);
+  }
+  show('end', `<div class="panel"><header>${stars(feat.stars, 60)}<span class="tot">${icon('smile', 28)}${feat.served} / ${feat.total}</span><span class="tot">${icon('coin', 28)}${feat.money}</span></header>${r.rival != null ? duelRow(feat.served, int(r.rival, 0, 1e6), lost, feat.night) : ''}
+    ${medalRows(top)}<div class="row last">${shareButton()}<p class="wait gap">Waiting for ${esc(nameOf(0))}</p></div></div>`, { poster: () => showPoster(room.me, () => { screenName = ''; follow(); }) }, 600);
 }
 function takeSnap(s) {
   if (s.g !== room.gid || !G || !Array.isArray(s.v) || !Array.isArray(s.p) || s.p.length !== G.p.length) return;

@@ -4,7 +4,7 @@ const touchUser = () => everyone().find(i => save.ctrl[i] === 'touch') ?? -1;
 // A phone has one player on it. The keyboard cannot be the default there.
 if (TOUCH) { save.people = 1; if (save.ctrl[0] === 'keys' || save.ctrl[0] === 'mouse') save.ctrl[0] = 'touch'; } else save.ctrl = save.ctrl.map(c => c === 'touch' ? 'keys' : c);
 document.body.insertAdjacentHTML('beforeend', `<div id="pad"><div class="zone"></div><div class="stick"><i></i></div><button class="act" aria-label="Action">${icon('tap', 58)}</button><button class="sw" aria-label="Switch cook">${icon('swap', 34)}</button><button class="stop" aria-label="Pause"><b></b></button></div>
-  <div id="turn"><div>${icon('again', 60)}<p>Turn your phone sideways</p></div></div>`);
+  <div id="turn"><div>${icon('again', 60)}<p>Turn your phone sideways</p>${document.documentElement.requestFullscreen ? '<button>Turn it for me</button>' : ''}</div></div>`);
 const padEl = $('pad'), stickEl = padEl.querySelector('.stick'), knob = stickEl.firstChild, zone = padEl.querySelector('.zone');
 function placeStick(x, y) { stickEl.style.left = x == null ? '' : x + 'px'; stickEl.style.top = y == null ? '' : y + 'px'; stickEl.style.bottom = y == null ? '' : 'auto'; }
 function stickOff() { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; stickEl.classList.remove('live'); placeStick(null, null); }
@@ -29,8 +29,9 @@ function padShow() {
   const live = !!G && !screenName && touchUser() >= 0, k = live + '|' + (live && G.solo) + '|' + !!save.lefty; if (k === padOn) return; padOn = k;
   padEl.className = (live ? 'on ' : '') + (live && G.solo ? 'solo ' : '') + (save.lefty ? 'lefty' : ''); if (!live) stickOff(); else paintIcons(padEl);
 }
-// Fill the screen and stay sideways where the phone allows it. iPhones do not, and play in the browser window.
-function goFull() { if (!TOUCH || document.fullscreenElement) return; try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (p) p.then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) {} }
+// Fill the screen and stay sideways where the phone allows it. Browsers show their own message each time; the installed game is already full screen and needs none of this.
+function goFull() { if (!TOUCH || installed || document.fullscreenElement) return; try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (p) p.then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) {} }
+{ const b = $('turn').querySelector('button'); if (b) b.onclick = goFull; }
 let awake = null;
 const stayAwake = () => { if (!TOUCH || document.hidden || (awake && !awake.released)) return; try { navigator.wakeLock.request('screen').then(l => { awake = l; }).catch(() => {}); } catch (e) {} };
 const upright = matchMedia('(orientation: portrait)'); upright.addEventListener('change', () => { if (TOUCH && upright.matches && G && !screenName && !isGuest()) pause(); });

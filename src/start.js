@@ -1,1 +1,1 @@
-addEventListener('resize', fit); fit(true); if (linkCode()) { typed = linkCode(); showRooms(); } else showTitle(); requestAnimationFrame(frame);
+addEventListener('resize', fit); fit(true); unpackSave(); if (linkCode()) { typed = linkCode(); showRooms(); } else showTitle(); requestAnimationFrame(frame);

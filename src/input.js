@@ -25,7 +25,7 @@ function setDevice(i, kind) {
 const held = {}; let acts = [], sws = [], rebind = null, lockUntil = 0;
 const mouse = { x: null, y: 0, order: null };
 const clearKeys = () => { for (const k in held) held[k] = false; acts = []; sws = []; mouse.order = null; };
-function goBack() { if (screenName === 'pause') resume(); else if (screenName === 'comic') comicEnd(); else if (screenName === 'ready') { if (!isGuest()) leave(current); } else if (screenName === 'map') goHome(); else if (G && !screenName) pause(); else if (['book', 'settings', 'shop', 'room'].includes(screenName)) click(ui.querySelector('[data-back]')); }
+function goBack() { if (screenName === 'pause') resume(); else if (screenName === 'comic') comicEnd(); else if (screenName === 'ready') { if (!isGuest()) leave(current); } else if (screenName === 'map') goHome(); else if (G && !screenName) pause(); else if (['book', 'settings', 'shop', 'room', 'poster', 'medals', 'install'].includes(screenName)) click(ui.querySelector('[data-back]')); }
 addEventListener('keydown', e => {
   audioOn();
   if (rebind) { e.preventDefault(); if (e.code !== 'Escape' && !/^(Shift|Control|Alt|Meta|Tab|CapsLock|NumLock|KeyM$|F\d)/.test(e.code)) setKey(rebind[0], rebind[1], e.code); rebind = null; showSettings(); return; }
