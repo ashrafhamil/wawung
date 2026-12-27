@@ -12,7 +12,7 @@ After every level each cook gets an achievement, and Share makes a picture of it
 
 ## Play online
 
-One player creates a room and shares the link or the 5-digit number. Up to 4 devices can join, phones and computers mixed. The game runs on the first player's device, and progress is saved there.
+One player creates a room and shares the link or the 5-digit number. Up to 4 devices can join, phones and computers mixed. The game runs on the first player's device, and levels are saved there. Everyone in the room keeps the coins and their own achievements.
 
 Devices connect directly through [PeerJS](https://github.com/peers/peerjs) (MIT, bundled in `src/lib`). If a network blocks that, moves and cook names go through a public MQTT relay (HiveMQ or Mosquitto), which is not private. Do not use a name you want to keep secret.
 
