@@ -147,7 +147,7 @@ function newGame(c) {
   let xs = c.stoves + (c.perk === 'stove' ? 1 : 0) + (c.people > 2 ? 1 : 0);
   const slots = [];
   for (let y = 0; y < ROWS; y++) { G.grid.push([]); for (let x = 0; x < COLS; x++) {
-    const ch = loc.map[y][x], t = { k: 'counter', x, y, item: null, prog: 0, done: false, who: 0 };
+    const ch = loc.map[y][x], t = { k: 'counter', x, y, item: null, prog: 0, done: false, st: null };
     if (ch === '.') t.k = 'floor'; else if (ch === 'S') t.k = 'serve'; else if (ch === 'O') t.k = 'stove';
     else if (ch === 'X') { if (xs > 0) { t.k = 'stove'; xs--; } } else if (ch === 'B') t.k = 'board'; else if (ch === 'T') t.k = 'tarik';
     else if (ch === 'P') t.k = 'plates'; else if (ch === 'G') t.k = 'trash'; else if (ch === '~') t.k = 'water'; else if (ch === 'C') slots.push(t);
@@ -155,7 +155,7 @@ function newGame(c) {
     G.grid[y].push(t);
   } }
   shuffle(r, slots); menuRaws(c.menu).forEach((ing, i) => { slots[i].k = 'crate'; slots[i].ing = ing; });
-  const P = (x, y) => ({ x, y, vx: 0, vy: 0, fx: 0, fy: -1, hold: null, stun: 0, walk: 0, moving: false, shake: 0, bump: 0, aim: null, st: { points: 0, serves: 0, catches: 0, taps: 0, burns: 0, drops: 0 } });
+  const P = (x, y) => ({ x, y, vx: 0, vy: 0, fx: 0, fy: -1, hold: null, stun: 0, walk: 0, moving: false, shake: 0, bump: 0, aim: null, still: 0, st: newStats() });
   const row = loc.id === 'pulau' ? 1.5 : 2.5; G.p = [P(3.5 * T, row * T), P(13.5 * T + (loc.id === 'feri' ? T : 0), row * T), P(2.5 * T, 5.5 * T), P(14.5 * T, 5.5 * T)].slice(0, Math.max(2, c.people));
   return G;
 }
@@ -196,7 +196,7 @@ function serve(G, it, w) {
   G.money += sum; G.tips += tip; G.served++; G.dish[c.dish] = (G.dish[c.dish] || 0) + 1;
   c.state = 'out'; c.happy = true; c.vx = G.r() < 0.5 ? -1 : 1;
   if (c.reg != null) (G.regs = G.regs || []).push(c.reg);
-  G.p[w].st.points += 3; G.p[w].st.serves++;
+  G.p[w].st.points += 3; G.p[w].st.serves++; if (c.vip) G.p[w].st.vips++;
   G.p.forEach((q, j) => { if (j !== w && it.by >> j & 1) q.st.points += 2; });
   G.fx.push({ s: team ? 'team' : 'coin', coin: sum, cx: c.x, team });
   return true;
@@ -207,10 +207,10 @@ function put(G, tl, it, w) {
   const g = ING[it.t], P = G.p[w].st;
   switch (tl.k) {
     case 'serve': return serve(G, it, w) ? null : undefined;
-    case 'trash': sfx(G, 'bin'); return null;
+    case 'trash': if (it.t !== 'burnt' && !(it.t === 'plate' && !it.c.length)) P.bins++; sfx(G, 'bin'); return null;
     case 'stove': case 'board': case 'tarik': {
       const want = tl.k === 'stove' ? 'cook' : tl.k === 'board' ? 'chop' : 'pull';
-      if (!tl.item && g && g[want]) { tl.item = it; tl.prog = 0; tl.done = false; tl.who = w; P.points++; sfx(G, tl.k === 'stove' ? 'sizzle' : 'put'); return null; }
+      if (!tl.item && g && g[want]) { tl.item = it; tl.prog = 0; tl.done = false; tl.st = P; P.points++; sfx(G, tl.k === 'stove' ? 'sizzle' : 'put'); return null; }
       if (tl.item && tl.done && it.t === 'plate' && addPart(G, it, tl.item)) { tl.item = null; tl.done = false; tl.prog = 0; it.by |= 1 << w; P.points++; sfx(G, 'plate'); return it; }
       return undefined;
     }
@@ -296,10 +296,11 @@ function act(G, i) {
   G.fly.push({ it: p.hold, x: p.x + dx * 14, y: p.y + dy * 14, vx: dx * sp, vy: dy * sp, t: 0, life, w: i });
   p.hold = null; sfx(G, 'throw');
 }
+const count = (st, t) => { st.made[t] = (st.made[t] || 0) + 1; };
 const tapsNeeded = (G, tl) => tl.k === 'board' ? 5 - G.c.chop : 6 - G.c.pull;
 function finishTap(G, tl, i) {
   if (tl.done || tl.prog < tapsNeeded(G, tl)) return;
-  const g = ING[tl.item.t]; tl.item.t = g.chop || g.pull; tl.done = true; if (i >= 0) G.p[i].st.points += 2; sfx(G, 'ding');
+  const g = ING[tl.item.t]; tl.item.t = g.chop || g.pull; tl.done = true; const st = i >= 0 ? G.p[i].st : tl.st; count(st, tl.item.t); if (i >= 0) st.points += 2; sfx(G, 'ding');
 }
 
 function dropFloor(G, it, x, y) {
@@ -316,7 +317,7 @@ function land(G, f) {
   if (!walkable(G, tl)) {
     if (tl.k !== 'crate' && tl.k !== 'plates') {
       const left = put(G, tl, f.it, f.w);
-      if (left === null) { if (tl.k !== 'counter' && tl.k !== 'trash') { say(G, x, y, 'Trick shot!', '#ffc233'); G.p[f.w].st.points += 2; } return; }
+      if (left === null) { if (tl.k !== 'counter' && tl.k !== 'trash') { say(G, x, y, 'Trick shot!', '#ffc233'); G.p[f.w].st.points += 2; G.p[f.w].st.throws++; } return; }
       if (left) f.it = left;
     }
   }
@@ -398,7 +399,7 @@ function stepEvents(G) {
     const c = G.cat;
     if (c) {
       const near = P.find(p => hyp(p.x - c.x, p.y - c.y) < 48);
-      if (near && c.st !== 'flee') { if (c.it) dropFloor(G, c.it, c.x, c.y); c.it = null; c.st = 'flee'; near.st.points += 2; say(G, c.x, c.y - 20, 'Shoo!', '#fff'); sfx(G, 'meow'); }
+      if (near && c.st !== 'flee') { if (c.it) dropFloor(G, c.it, c.x, c.y); c.it = null; c.st = 'flee'; near.st.points += 2; near.st.cats++; say(G, c.x, c.y - 20, 'Shoo!', '#fff'); sfx(G, 'meow'); }
       let tx, ty, sp = 75;
       if (c.st === 'go') {
         const ok = c.g.f ? G.floor.includes(c.g.f) : !!c.g.tl.item; if (!ok) c.st = 'flee';
@@ -418,8 +419,8 @@ function stepEvents(G) {
       else {
         const far = q => hyp(q.x - g.x, q.y - g.y), p = P.reduce((a, b) => far(a) < far(b) ? a : b), pal = P.find(q => q !== p && hyp(q.x - p.x, q.y - p.y) < 80), d = hyp(p.x - g.x, p.y - g.y) || 1;
         g.x += (p.x - g.x) / d * 46 * DT; g.y += (p.y - g.y) / d * 46 * DT;
-        if (pal && d < 135) { g.out = .01; G.money += 5; p.st.points += 2; pal.st.points += 2; say(G, g.x, g.y - 20, '+5', '#ffc233'); sfx(G, 'team'); }
-        else if (d < 26) { g.out = .01; p.stun = 1.6; if (p.hold) { dropFloor(G, p.hold, p.x, p.y); p.hold = null; p.st.drops++; } say(G, p.x, p.y - 30, 'Boo!', '#fff'); sfx(G, 'ghost'); }
+        if (pal && d < 135) { g.out = .01; G.money += 5; p.st.points += 2; pal.st.points += 2; p.st.ghosts++; pal.st.ghosts++; say(G, g.x, g.y - 20, '+5', '#ffc233'); sfx(G, 'team'); }
+        else if (d < 26) { g.out = .01; p.stun = 1.6; p.st.boos++; if (p.hold) { dropFloor(G, p.hold, p.x, p.y); p.hold = null; p.st.drops++; } say(G, p.x, p.y - 30, 'Boo!', '#fff'); sfx(G, 'ghost'); }
       }
     }
   }
@@ -447,13 +448,14 @@ function step(G, inputs) {
   for (let i = 0; i < G.p.length; i++) {
     const p = G.p[i], n = G.solo && i !== G.sel ? IDLE : inputs[whoOf(G, i)]; p.aim = n.aim;
     walkCook(G, p, n);
+    if (p.moving) p.st.walk += DT; if (p.moving || n.act) p.still = 0; else if (!G.solo || i === G.sel) { p.still += DT; if (p.still > 2) p.st.idle += DT; }
     if (n.act) act(G, i);
   }
   for (let i = G.fly.length - 1; i >= 0; i--) {
     const f = G.fly[i]; f.t += DT; f.x += (f.vx + G.wind) * DT; f.y += f.vy * DT;
     const j = G.p.findIndex((q, k) => k !== f.w && hyp(q.x - f.x, q.y - f.y) < 28 + c.reach && give(G, k, f.it)), q = G.p[j];
     if (q) {
-      G.fly.splice(i, 1); q.st.catches++; q.st.points++; G.p[f.w].st.points++; sfx(G, 'catch'); say(G, q.x, q.y - 34, 'Nice catch!', '#ffb3c8');
+      G.fly.splice(i, 1); q.st.catches++; q.st.points++; G.p[f.w].st.points++; G.p[f.w].st.throws++; sfx(G, 'catch'); say(G, q.x, q.y - 34, 'Nice catch!', '#ffb3c8');
     } else if (f.t >= f.life) { G.fly.splice(i, 1); land(G, f); }
   }
   for (let i = G.floor.length - 1; i >= 0; i--) {
@@ -466,8 +468,8 @@ function step(G, inputs) {
     if (!tl.item) continue;
     if (tl.k === 'stove') {
       const g = tl.done ? null : ING[tl.item.t]; tl.prog += DT * (tl.done ? 1 : c.cook * (tl.item.t === 'egg' ? c.eggs : 1));
-      if (!tl.done) { if (tl.prog >= g.time) { tl.item.t = g.cook; tl.done = true; tl.prog = 0; sfx(G, 'ding'); } }
-      else if (tl.item.t !== 'burnt' && tl.prog > 11 * c.burn && c.perk !== 'noburn') { tl.item.t = 'burnt'; G.p[tl.who].st.burns++; sfx(G, 'burn'); say(G, (tl.x + .5) * T, tl.y * T, 'Burnt', '#fff'); }
+      if (!tl.done) { if (tl.prog >= g.time) { tl.item.t = g.cook; tl.done = true; tl.prog = 0; count(tl.st, g.cook); sfx(G, 'ding'); } }
+      else if (tl.item.t !== 'burnt' && tl.prog > 11 * c.burn && c.perk !== 'noburn') { tl.item.t = 'burnt'; tl.st.burns++; sfx(G, 'burn'); say(G, (tl.x + .5) * T, tl.y * T, 'Burnt', '#fff'); }
     } else if (tl.k === 'tarik' && c.auto && !tl.done) { tl.prog += DT * 1.6; finishTap(G, tl, -1); }
   }
   spawner(G);
@@ -551,7 +553,7 @@ const MASTERY = [10, 25, 50, 90, 150];
 const masteryLvl = n => MASTERY.filter(m => (n || 0) >= m).length;
 const REG_COUNT = 8, HEARTS = [2, 6, 12];
 
-const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, wins: [0, 0, 0, 0], people: 2,
+const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, wins: [0, 0, 0, 0], medals: {}, people: 2,
   names: ['', '', '', ''], look: [{ hair: 0, skin: 1, shirt: 0, hat: 'none' }, { hair: 2, skin: 0, shirt: 1, hat: 'none' }, { hair: 1, skin: 2, shirt: 3, hat: 'none' }, { hair: 3, skin: 1, shirt: 2, hat: 'none' }], hats: ['none'], daily: { last: '', best: 0, today: 0, streak: 0 }, keys: null, ctrl: ['keys', 'keys', 'mouse', 'keys'], mute: false });
 
 function upCfg(up) {
@@ -597,6 +599,7 @@ function finishNight(s, G, today) {
   const pts = res.points = G.solo ? [G.p[0].st.points + G.p[1].st.points] : G.p.map(p => p.st.points), top = Math.max(...pts), low = Math.min(...pts);
   // Several people can share first place. Nobody wins when everyone is level.
   res.top = top > low ? pts.flatMap((p, i) => p === top ? [i] : []) : []; res.low = top > low ? pts.flatMap((p, i) => p === low ? [i] : []) : []; for (const i of res.top) s.wins[i]++;
+  res.medals = pickMedals(G, stars);
   if (G.c.daily) {
     const d = s.daily; res.bonus = 0;
     if (d.last !== today) { const y = new Date(today + 'T12:00'); y.setDate(y.getDate() - 1); d.streak = d.last === dayKey(y) ? d.streak + 1 : 1; d.today = 0; d.last = today; res.bonus = 50 + Math.min(d.streak, 10) * 10; s.coins += res.bonus; }

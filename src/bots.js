@@ -1,6 +1,6 @@
 // Headless playtest: simulated cooks with human-like delays, run over many nights.
-const src = require('fs').readFileSync(__dirname + '/sim.js', 'utf8');
-const S = new Function(src + ';return {T,COLS,ROWS,DT,ING,RAW_OF,DRINK,RECIPES,RBY,LOCS,EVENTS,PERKS,rng,pickMenu,baseCfg,newGame,step,walkable,canAdd,wanted,isPart,starsFor,hyp,hint,menuRaws,UPS,newSave,upgradeSave,lvStars,nightOptions,nightCfg,dailyCfg,finishNight,freshAt,whoOf,cookOf,CROWD,blocked,act,findTarget}')();
+const src = ['medals', 'sim'].map(f => require('fs').readFileSync(__dirname + '/' + f + '.js', 'utf8')).join('\n');
+const S = new Function(src + ';return {T,COLS,ROWS,DT,ING,RAW_OF,DRINK,RECIPES,RBY,LOCS,EVENTS,PERKS,rng,pickMenu,baseCfg,newGame,step,walkable,canAdd,wanted,isPart,starsFor,hyp,hint,menuRaws,UPS,newSave,upgradeSave,lvStars,nightOptions,nightCfg,dailyCfg,finishNight,freshAt,whoOf,cookOf,CROWD,blocked,act,findTarget,pickMedals,MEDALS,newStats}')();
 const { T, COLS, ROWS, ING, RAW_OF, DRINK, RBY } = S;
 const fin = t => { const g = ING[t]; return g ? (g.ready ? t : g.cook || g.chop || g.pull) : t; };
 function bfs(G, p) {
