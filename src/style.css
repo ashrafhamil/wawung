@@ -121,3 +121,5 @@ html,body{overscroll-behavior:none}body.touch{position:fixed;inset:0;-webkit-use
 .s-install{background:rgba(35,25,66,.72);display:flex;align-items:center;justify-content:center}.panel.small:has(.steps){width:420px}.steps{list-style:none;padding:0;display:grid;gap:10px;text-align:left;font-size:19px}.steps li{display:flex;align-items:center;gap:12px;background:#efe6f2;border-radius:10px;padding:9px 12px}.steps b{width:30px;height:30px;border-radius:50%;background:#ffc233;display:grid;place-items:center}
 #turn button{margin-top:18px;font-size:20px;padding:12px 24px}
 .menu .row button{white-space:nowrap}
+#seer{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;background:rgba(35,25,66,.88);color:#fff;border-radius:12px;padding:5px 6px 5px 14px;font:700 15px/1.2 Bahnschrift,"Segoe UI",Roboto,sans-serif;z-index:5}#seer.on{display:flex}#seer button{min-height:38px;padding:4px 14px}#seer button:first-of-type{background:#ffc233;border-color:#b97d00}#seer [hidden]{display:none}
+.mk .see{width:100%}
