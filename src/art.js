@@ -28,7 +28,22 @@ function line(g, x1, y1, x2, y2, w, s) { g.strokeStyle = s; g.lineWidth = w; g.l
 function dots(g, n, spread, r, f, seed) { const q = rng(seed); for (let i = 0; i < n; i++) circ(g, (q() - .5) * spread * 2, (q() - .5) * spread * 1.3, r, f); }
 function text(g, s, x, y, size, f, align, weight) { g.font = (weight || 700) + ' ' + size + 'px ' + FONT; g.textAlign = align || 'center'; g.fillStyle = f; g.fillText(s, x, y); }
 
-function glass(g, c1, c2) { poly(g, [[-9, -13], [9, -13], [7, 14], [-7, 14]], '#eaf6fb'); poly(g, [[-7.5, -7], [7.5, -7], [6, 12], [-6, 12]], c1); if (c2) { ell(g, 0, -9, 9, 5, c2); circ(g, -4, -12, 3.5, c2); circ(g, 4, -12, 4, c2); } line(g, -5, -2, -4, 8, 1.5, 'rgba(255,255,255,.5)'); }
+// Each drink has its own cup and colour, so orders can be told apart at a glance. done: pulled and ready to serve.
+// Teh: a clear mug with a handle, milky orange, a thin layer of froth inside the glass.
+function tehMug(g, done) {
+  g.strokeStyle = '#a9cfe0'; g.lineWidth = 4; g.beginPath(); g.arc(9, 1, 6.5, -Math.PI / 2, Math.PI / 2); g.stroke(); rr(g, -12, -12, 21, 27, 4, '#e3f3fa'); rr(g, -9.5, -7, 16, 19.5, 3, done ? '#e07f3c' : '#a3300c');
+  if (done) { rr(g, -9.5, -9, 16, 6, 2.5, '#f6d3a6'); circ(g, -5, -5, 1.3, '#fff0d8'); circ(g, 1, -6.5, 1.5, '#fff0d8'); } line(g, -6, 0, -6, 9, 2, 'rgba(255,255,255,.55)');
+}
+// Choc malt: a tall green cup, with a straw once it is ready.
+function maltCup(g, done) {
+  if (done) { line(g, 2, -6, 5, -14, 3.5, '#ffc233'); line(g, 5, -14, 10, -14, 3.5, '#ffc233'); } poly(g, [[-10, -7], [10, -7], [7, 15], [-7, 15]], '#1f9d4d'); poly(g, [[-9, 0], [9, 0], [8.6, 3], [-8.6, 3]], '#c9f27a'); poly(g, [[-8.2, 6], [8.2, 6], [7.8, 9], [-7.8, 9]], '#c9f27a');
+  ell(g, 0, -7, 10, 4, '#167a3a'); ell(g, 0, -7, 8, 2.8, done ? '#9a6238' : '#3d1c0c'); if (done) { circ(g, -4, -7.5, 1.8, '#e8c9a4'); circ(g, -1, -6.3, 1.4, '#e8c9a4'); }
+}
+// Kopi: a low white cup with a blue rim, on a saucer.
+function kopiCup(g, done) {
+  ell(g, 0, 12, 17, 4.5, '#2f6fd0'); ell(g, 0, 11, 14, 3, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.beginPath(); g.arc(12, 0, 5, -Math.PI / 2, Math.PI / 2); g.stroke(); g.beginPath(); g.fillStyle = '#fff'; g.moveTo(-13, -6); g.lineTo(13, -6); g.quadraticCurveTo(12, 11, 5, 11); g.lineTo(-5, 11); g.quadraticCurveTo(-12, 11, -13, -6); g.fill();
+  ell(g, 0, -6, 13, 5, '#2f6fd0'); ell(g, 0, -6, 11, 3.8, done ? '#ecd2ac' : '#1d0f0a'); if (done) ell(g, 0, -6, 5, 1.7, '#8a5a35'); for (const x of [-6, 0, 6]) circ(g, x, 3, 1.7, '#2f6fd0');
+}
 const FOOD = {
   rice(g) { ell(g, 0, 3, 14, 10, '#d9dfe6'); ell(g, 0, 1, 13, 10, '#fff'); dots(g, 9, 8, 1.3, '#dfe5ea', 3); },
   sambal(g) { ell(g, 0, 4, 12, 7, '#8f1d17'); ell(g, 0, 2, 11, 7, '#cf3324'); dots(g, 6, 7, 1.5, '#f4b13d', 4); },
@@ -50,8 +65,8 @@ const FOOD = {
   cdurian(g) { ell(g, -5, 2, 8, 6, '#d8a21c', .5); ell(g, 5, 0, 9, 6, '#f7cf4d', -.4); ell(g, 3, -2, 4, 2, '#ffe996', -.4); },
   cili(g) { g.strokeStyle = '#d8292b'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-9, -7); g.quadraticCurveTo(1, 0, 10, 10); g.stroke(); line(g, -10, -9, -13, -13, 3, COL.leaf); },
   ccili(g) { for (const [x, y] of [[-7, 2], [0, -5], [7, 1], [-1, 6], [5, 8]]) { circ(g, x, y, 4, '#d8292b'); circ(g, x, y, 1.8, '#ffe0b0'); } },
-  tea(g) { glass(g, '#8a3f14'); }, teh(g) { glass(g, '#d08a4e', '#f7e3c4'); }, milo(g) { glass(g, '#4b2413'); }, dmilo(g) { glass(g, '#8a5533', '#d9b48e'); },
-  kopi(g) { glass(g, '#2b1710'); }, wkopi(g) { glass(g, '#b98a63', '#fff1dc'); },
+  tea(g) { tehMug(g); }, teh(g) { tehMug(g, true); }, milo(g) { maltCup(g); }, dmilo(g) { maltCup(g, true); },
+  kopi(g) { kopiCup(g); }, wkopi(g) { kopiCup(g, true); },
   gula(g) { ell(g, 0, 4, 12, 7, '#4b2413'); ell(g, 0, 1, 11, 6, '#8a4a1c'); ell(g, -3, -1, 4, 2, '#c98242'); },
   kuah(g) { ell(g, 0, 3, 16, 10, '#8c2f1c'); ell(g, 0, 0, 14, 8, '#f07a3a'); circ(g, -5, -1, 2, '#ffd08a'); circ(g, 4, 2, 2.5, '#ffd08a'); circ(g, 3, -4, 1.500, COL.leaf); },
   kacang(g) { ell(g, 0, 4, 12, 7, '#7a4a1c'); ell(g, 0, 2, 11, 6, '#c58a45'); dots(g, 7, 7, 1.5, '#f2d3a0', 9); },
