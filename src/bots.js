@@ -1,8 +1,11 @@
 // Headless playtest: simulated cooks with human-like delays, run over many nights.
 const src = ['medals', 'sim'].map(f => require('fs').readFileSync(__dirname + '/' + f + '.js', 'utf8')).join('\n');
-const S = new Function(src + ';return {T,COLS,ROWS,DT,ING,RAW_OF,DRINK,RECIPES,RBY,LOCS,EVENTS,PERKS,rng,pickMenu,baseCfg,newGame,step,walkable,canAdd,wanted,isPart,starsFor,hyp,hint,menuRaws,UPS,newSave,upgradeSave,lvStars,nightOptions,nightCfg,dailyCfg,finishNight,freshAt,whoOf,cookOf,CROWD,blocked,act,findTarget,pickMedals,MEDALS,newStats}')();
+const S = new Function(src + ';return {T,COLS,ROWS,DT,ING,RAW_OF,DRINK,RECIPES,RBY,LOCS,EVENTS,PERKS,ICED,rng,pickMenu,baseCfg,newGame,step,walkable,canAdd,wanted,isPart,starsFor,hyp,hint,menuRaws,UPS,newSave,upgradeSave,lvStars,nightOptions,nightCfg,dailyCfg,finishNight,freshAt,whoOf,cookOf,CROWD,blocked,act,findTarget,pickMedals,MEDALS,newStats}')();
 const { T, COLS, ROWS, ING, RAW_OF, DRINK, RBY } = S;
-const fin = t => { const g = ING[t]; return g ? (g.ready ? t : g.cook || g.chop || g.pull) : t; };
+const BASE = {}; for (const k in S.ICED) BASE[S.ICED[k]] = k;
+// The same food in the other container.
+const other = (G, it) => it.t === 'plate' && it.c.length && S.wanted(G, { ...it, box: !it.box }), chill = (G, it) => S.ICED[it.t] && S.wanted(G, { ...it, t: S.ICED[it.t] });
+const fin = t => { if (BASE[t]) return BASE[t]; const g = ING[t]; return g ? (g.ready ? t : g.cook || g.chop || g.pull) : t; };
 function bfs(G, p) {
   const sx = Math.floor(p.x / T), sy = Math.floor(p.y / T), prev = new Map(), k = (x, y) => y * COLS + x, q = [[sx, sy]]; prev.set(k(sx, sy), -1);
   while (q.length) { const [x, y] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = G.grid[y + b] && G.grid[y + b][x + a]; if (t && S.walkable(G, t) && !prev.has(k(x + a, y + b))) { prev.set(k(x + a, y + b), k(x, y)); q.push([x + a, y + b]); } } }
@@ -16,13 +19,14 @@ class Bot {
     const me = G.p[this.i], h = me.hold; this.map = bfs(G, me); const crew = G.p.filter(p => p !== me), here = p => this.map.has(Math.floor(p.y / T) * COLS + Math.floor(p.x / T)), o = crew.find(p => !here(p)) || crew.find(p => p.hold && p.hold.t === 'plate') || crew[0], om = bfs(G, o);
     const orders = G.cust.filter(c => c.state !== 'out').sort((a, b) => a.pat - b.pat);
     const all = G.grid.flat(), world = [...crew.map(p => p.hold), ...G.floor.map(f => f.it), ...G.fly.map(f => f.it), ...all.map(t => t.item)].filter(Boolean);
-    const taken = G.p.length > 2 ? new Set(this.team.filter(b => b !== this && b.goal && !['crate', 'plates', 'trash', 'serve'].includes(b.goal.tl.k)).map(b => b.goal.tl)) : new Set(), near = f => this.near(G, t => !taken.has(t) && f(t)), split = om.size && ![...om.keys()].some(k => this.map.has(k));
+    const taken = G.p.length > 2 ? new Set(this.team.filter(b => b !== this && b.goal && !['crate', 'plates', 'boxes', 'ice', 'trash', 'serve'].includes(b.goal.tl.k)).map(b => b.goal.tl)) : new Set(), near = f => this.near(G, t => !taken.has(t) && f(t)), split = om.size && ![...om.keys()].some(k => this.map.has(k));
     const mineOk = t => !(t.item && t.item.from === this.i && G.t - t.item.at < 5);
     const passOrPut = () => { const e = t => t.k === 'counter' && !t.item; const p = split && near(t => e(t) && this.adj(t, om)); const g = p || near(e); if (g) { g.mark = true; } return g; };
     const parts = []; for (const w of world) if (w.t === 'plate') parts.push(...w.c); else parts.push(fin(w.t));
     if (h) {
       if (h.t === 'burnt') return near(t => t.k === 'trash') || passOrPut();
       if (S.wanted(G, h)) return near(t => t.k === 'serve');
+      if (chill(G, h)) return near(t => t.k === 'ice') || passOrPut(); if (other(G, h)) return near(t => t.k === (h.box ? 'plates' : 'boxes')) || passOrPut();
       if (h.t !== 'plate' && !DRINK[h.t] && !S.isPart(h.t)) { const g = ING[h.t], k = g.cook ? 'stove' : g.chop ? 'board' : 'tarik'; if (near(t => t.k === k)) return near(t => t.k === k && !t.item) || (this.r() < .3 ? passOrPut() : null); return passOrPut(); }
       if (DRINK[h.t]) return passOrPut();
       if (h.t !== 'plate') return near(t => t.k === 'counter' && t.item && t.item.t === 'plate' && S.canAdd(G, t.item, h.t)) || near(t => t.k === 'plates') || passOrPut();
@@ -31,7 +35,7 @@ class Bot {
       if (h.c.length > 0 && !orders.some(u => h.c.every(z => RBY[u.dish].c.includes(z))) && this.r() < .02) return near(t => t.k === 'trash');
       return split || this.r() < .3 ? passOrPut() : null;
     }
-    let g = near(t => t.item && mineOk(t) && S.wanted(G, t.item) && (t.k === 'counter' || t.done)); if (g) return g;
+    let g = near(t => t.item && mineOk(t) && (S.wanted(G, t.item) || chill(G, t.item) || other(G, t.item)) && (t.k === 'counter' || t.done)); if (g) return g;
     g = near(t => t.item && t.item.t === 'burnt'); if (g && near(t => t.k === 'trash')) return g;
     g = near(t => (t.k === 'board' || t.k === 'tarik') && t.item && !t.done); if (g) return g;
     const need = []; const pool = parts.slice(); for (const u of orders) for (const c of RBY[u.dish].c) { const j = pool.indexOf(c); if (j >= 0) pool.splice(j, 1); else need.push(c); }

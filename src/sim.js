@@ -12,7 +12,10 @@ const ING = {
 };
 const RAW_OF = {};
 for (const k in ING) { const g = ING[k]; RAW_OF[g.ready ? k : g.cook || g.chop || g.pull] = k; }
-const DRINK = { teh: 1, dmilo: 1, wkopi: 1 };
+// A pulled drink turns cold at the ice box.
+const ICED = { teh: 'iteh', dmilo: 'imilo', wkopi: 'ikopi' }, DRINK = { teh: 1, dmilo: 1, wkopi: 1, iteh: 1, imilo: 1, ikopi: 1 };
+// Delivery riders take food in a box, never on a plate. Made-up names. First levels with riders and with cold drinks:
+const RIDERS = [{ n: 'Gerab', col: '#1fa84f' }, { n: 'Pandan', col: '#e83e8c' }, { n: 'Sopi', col: '#f2622e' }], BOX_AT = 16, ICE_AT = 21;
 const isPart = t => RAW_OF[t] && !DRINK[t];
 
 const RECIPES = [
@@ -134,7 +137,7 @@ function pickMenu(r, night) {
 
 function baseCfg(o) {
   return Object.assign({ seed: 1, loc: 'kampung', event: 'calm', event2: null, perk: null, menu: ['teh', 'telur'], night: 1, heat: 1, mastery: {},
-    speed: 1, cook: 1, burn: 1, patience: 1, stoves: 0, auto: false, reach: 0, price: 1, regulars: 0, city: 'kk', tip: 1, chop: 0, pull: 0, safe: 0, grip: 0, eggs: 1, rival: 0, people: 2 }, o);
+    speed: 1, cook: 1, burn: 1, patience: 1, stoves: 0, auto: false, reach: 0, price: 1, regulars: 0, city: 'kk', tip: 1, chop: 0, pull: 0, safe: 0, grip: 0, eggs: 1, rival: 0, people: 2, box: false, ice: false, boxNew: false }, o);
 }
 
 // More people, more customers. One person runs both cooks and switches between them.
@@ -143,7 +146,7 @@ function newGame(c) {
   const r = rng(c.seed), loc = LOCS.find(l => l.id === c.loc), ev = EVENTS.find(e => e.id === c.event), ev2 = EVENTS.find(e => e.id === c.event2);
   const G = { c, r, loc, evs: [c.event, c.event2].filter(Boolean), mult: ev.mult * (ev2 ? ev2.mult * 1.15 : 1), t: 0, grid: [], floor: [], fly: [], cust: [], fx: [], money: 0, tips: 0, served: 0, lost: 0, total: 0, combo: 0, bestCombo: 0,
     next: 2, over: false, turn: 0, solo: c.people === 1, sel: 0, tide: false, tideWarn: false, dark: false, cat: null, catT: 14, ghost: null, ghostT: 12, shuffleT: 40, swapT: 25, vipT: 35,
-    menu: c.menu, dish: {}, safe: c.safe, quakeT: 22, wind: 0, uid: 1, version: 0, warn: '' };
+    menu: c.menu, dish: {}, safe: c.safe, quakeT: 22, rideT: 8, rides: 0, colds: 0, wind: 0, uid: 1, version: 0, warn: '' };
   let xs = c.stoves + (c.perk === 'stove' ? 1 : 0) + (c.people > 2 ? 1 : 0);
   const slots = [];
   for (let y = 0; y < ROWS; y++) { G.grid.push([]); for (let x = 0; x < COLS; x++) {
@@ -155,9 +158,17 @@ function newGame(c) {
     G.grid[y].push(t);
   } }
   shuffle(r, slots); menuRaws(c.menu).forEach((ing, i) => { slots[i].k = 'crate'; slots[i].ing = ing; });
+  if (c.box) station(G, 'boxes', 'plates'); if (c.ice) station(G, 'ice', 'tarik');
   const P = (x, y) => ({ x, y, vx: 0, vy: 0, fx: 0, fy: -1, hold: null, stun: 0, walk: 0, moving: false, shake: 0, bump: 0, aim: null, still: 0, st: newStats() });
   const row = loc.id === 'pulau' ? 1.5 : 2.5; G.p = [P(3.5 * T, row * T), P(13.5 * T + (loc.id === 'feri' ? T : 0), row * T), P(2.5 * T, 5.5 * T), P(14.5 * T, 5.5 * T)].slice(0, Math.max(2, c.people));
   return G;
+}
+
+// Turn the free counter closest to a station into a new one. Counters that divide the kitchen stay as they are.
+function station(G, kind, by) {
+  const all = G.grid.flat(), sides = t => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([a, b]) => walkable(G, G.grid[t.y + b] && G.grid[t.y + b][t.x + a])).length; let best = null, bd = 1e9;
+  for (const t of all) if (t.k === 'counter' && sides(t) === 1) for (const o of all) if (o.k === by) { const d = hyp(t.x - o.x, t.y - o.y); if (d < bd) { bd = d; best = t; } }
+  if (best) best.k = kind;
 }
 
 // The mix-up event moves every person on to the next cook.
@@ -178,10 +189,11 @@ function canAdd(G, plate, part) {
   return G.menu.some(id => !RBY[id].drink && all.every(c => RBY[id].c.includes(c)));
 }
 function addPart(G, plate, it) { if (!canAdd(G, plate, it.t)) return false; plate.c.push(it.t); plate.by |= it.by; return true; }
+const orderKey = c => c.cold ? ICED[RBY[c.dish].c[0]] : RBY[c.dish].key;
 function wanted(G, it) {
   if (it.t !== 'plate' && !DRINK[it.t]) return null;
   const k = itemKey(it); let best = null;
-  for (const c of G.cust) if (c.state !== 'out' && RBY[c.dish].key === k && (!best || c.pat < best.pat)) best = c;
+  for (const c of G.cust) if (c.state !== 'out' && orderKey(c) === k && !c.box === !it.box && (!best || c.pat < best.pat)) best = c;
   return best;
 }
 
@@ -190,8 +202,8 @@ function serve(G, it, w) {
   const R = RBY[c.dish], team = !!(it.by & it.by - 1);
   if (team) { G.combo += hasEv(G, 'date') ? 2 : 1; G.bestCombo = Math.max(G.bestCombo, G.combo); }
   const mult = 1 + Math.min(G.combo, 20) * 0.1;
-  const base = R.p * G.c.price * G.mult * (1 + 0.1 * (G.c.mastery[c.dish] || 0)) * (c.vip ? 4 : 1);
-  const tip = R.p * 0.5 * (c.pat / c.max) * mult * (G.c.perk === 'tips' ? 2 : 1) * G.c.tip;
+  const price = (R.p + (c.cold ? 2 : 0)) * (c.box ? 1.5 : 1), base = price * G.c.price * G.mult * (1 + 0.1 * (G.c.mastery[c.dish] || 0)) * (c.vip ? 4 : 1);
+  const tip = price * 0.5 * (c.pat / c.max) * mult * (G.c.perk === 'tips' ? 2 : 1) * G.c.tip;
   const sum = Math.round(base + tip);
   G.money += sum; G.tips += tip; G.served++; G.dish[c.dish] = (G.dish[c.dish] || 0) + 1;
   c.state = 'out'; c.happy = true; c.vx = G.r() < 0.5 ? -1 : 1;
@@ -226,10 +238,14 @@ function put(G, tl, it, w) {
       if (it.t === tl.ing) { sfx(G, 'put'); return null; }
       if (it.t === 'plate' && ING[tl.ing].ready && addPart(G, it, mk(tl.ing, w))) { P.points++; sfx(G, 'plate'); return it; }
       return undefined;
-    case 'plates':
-      if (it.t === 'plate' && !it.c.length) return null;
-      if (isPart(it.t)) { const pl = mk('plate', w); if (addPart(G, pl, it)) { sfx(G, 'plate'); return pl; } }
+    case 'ice': if (!ICED[it.t]) return undefined; it.t = ICED[it.t]; it.by |= 1 << w; P.points++; sfx(G, 'ding'); return it;
+    // Food can move between a plate and a box, so a mix-up never wastes a dish.
+    case 'boxes': case 'plates': {
+      const box = tl.k === 'boxes';
+      if (it.t === 'plate') { if (!it.box === !box) return it.c.length ? undefined : null; it.box = box; sfx(G, 'plate'); return it; }
+      if (isPart(it.t)) { const pl = mk('plate', w); pl.box = box; if (addPart(G, pl, it)) { sfx(G, 'plate'); return pl; } }
       return undefined;
+    }
   }
   return undefined;
 }
@@ -274,7 +290,7 @@ function act(G, i) {
       return;
     }
     if (tl.k === 'crate') { p.hold = mk(tl.ing, i); sfx(G, 'take'); }
-    else if (tl.k === 'plates') { p.hold = mk('plate', i); sfx(G, 'take'); }
+    else if (tl.k === 'plates' || tl.k === 'boxes') { p.hold = mk('plate', i); p.hold.box = tl.k === 'boxes'; sfx(G, 'take'); }
     else if (tl.item && tl.k === 'counter') { p.hold = tl.item; p.hold.by |= 1 << i; tl.item = null; sfx(G, 'take'); }
     else if (tl.item && tl.done) { p.hold = tl.item; p.hold.by |= 1 << i; tl.item = null; tl.done = false; tl.prog = 0; sfx(G, 'take'); }
     else if (tl.item && tl.k !== 'stove') { tl.prog += 1; tl.item.by |= 1 << i; p.st.taps++; sfx(G, tl.k === 'board' ? 'chop' : 'pour'); finishTap(G, tl, i); }
@@ -315,7 +331,7 @@ function land(G, f) {
   const x = clamp(f.x, 4, COLS * T - 4), y = clamp(f.y, 4, ROWS * T - 4), tl = tileAt(G, x, y);
   if (tl.k === 'water' && G.tide) { sfx(G, 'splash'); say(G, x, y, 'Splash!', '#fff'); G.p[f.w].st.drops++; return; }
   if (!walkable(G, tl)) {
-    if (tl.k !== 'crate' && tl.k !== 'plates') {
+    if (!['crate', 'plates', 'boxes', 'ice'].includes(tl.k)) {
       const left = put(G, tl, f.it, f.w);
       if (left === null) { if (tl.k !== 'counter' && tl.k !== 'trash') { say(G, x, y, 'Trick shot!', '#ffc233'); G.p[f.w].st.points += 2; G.p[f.w].st.throws++; } return; }
       if (left) f.it = left;
@@ -337,6 +353,9 @@ function movePlayer(G, p, dx, dy) {
 function addCustomer(G, dish, vip) {
   const free = []; for (let s = 0; s < SEATS; s++) if (!G.cust.some(c => c.seat === s && c.state !== 'out')) free.push(s);
   if (!free.length) return false;
+  // One rider at a time, and the first one comes early.
+  const food = G.menu.filter(id => !RBY[id].drink), rider = G.c.box && !vip && !dish && food.length && G.t > G.rideT && !G.cust.some(c => c.box && c.state !== 'out') && (!G.rides || G.r() < .6);
+  if (rider) { dish = pick(G.r, food); G.rideT = G.t + 14; G.rides++; }
   if (!dish) {
     const bag = []; for (const id of G.menu) {
       const same = G.cust.filter(c => c.state !== 'out' && c.dish === id).length; if (same >= 2 && G.menu.length > 2) continue;
@@ -344,10 +363,11 @@ function addCustomer(G, dish, vip) {
     }
     dish = pick(G.r, bag.length ? bag : G.menu);
   }
-  const seat = pick(G.r, free), max = (42 + 9 * RBY[dish].c.length) * WAITS[G.c.people] * G.c.patience * (G.loc.pat || 1) * (G.c.perk === 'calm' ? 1.3 : 1) * (vip ? .75 : 1) * (G.c.night === 1 ? 1.4 : 1);
+  const cold = !!G.c.ice && RBY[dish].drink && (!G.colds || G.r() < .5); if (cold) G.colds++;
+  const seat = pick(G.r, free), max = (rider ? G.c.boxNew ? 1.3 : G.solo ? 1.15 : .85 : 1) * (42 + 9 * RBY[dish].c.length) * WAITS[G.c.people] * G.c.patience * (G.loc.pat || 1) * (G.c.perk === 'calm' ? 1.3 : 1) * (vip ? .75 : 1) * (G.c.night === 1 ? 1.4 : 1);
   const side = G.r() < .5 ? -40 : 1000;
-  const c = { id: G.uid++, seat, dish, vip: !!vip, pat: max, max, x: side, sx: 100 + seat * 152, state: 'in', look: Math.floor(G.r() * 1e6), reg: null };
-  if (!vip && G.c.regulars > 0 && G.r() < .3) {
+  const c = { id: G.uid++, seat, dish, vip: !!vip, pat: max, max, x: side, sx: 100 + seat * 152, state: 'in', look: Math.floor(G.r() * 1e6), reg: null, box: rider ? 1 + Math.floor(G.r() * RIDERS.length) : 0, cold };
+  if (rider) say(G, c.sx, 60, RIDERS[c.box - 1].n + '!', RIDERS[c.box - 1].col); else if (!vip && G.c.regulars > 0 && G.r() < .3) {
     const reg = Math.floor(G.r() * G.c.regulars); if (!G.cust.some(o => o.reg === reg)) c.reg = reg;
   }
   G.cust.push(c); G.total++; sfx(G, 'bell'); return true;
@@ -553,7 +573,7 @@ const MASTERY = [10, 25, 50, 90, 150];
 const masteryLvl = n => MASTERY.filter(m => (n || 0) >= m).length;
 const REG_COUNT = 8, HEARTS = [2, 6, 12];
 
-const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, wins: [0, 0, 0, 0], medals: {}, people: 2,
+const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, know: {}, wins: [0, 0, 0, 0], medals: {}, people: 2,
   names: ['', '', '', ''], look: [{ hair: 0, skin: 1, shirt: 0, hat: 'none' }, { hair: 2, skin: 0, shirt: 1, hat: 'none' }, { hair: 1, skin: 2, shirt: 3, hat: 'none' }, { hair: 3, skin: 1, shirt: 2, hat: 'none' }], hats: ['none'], daily: { last: '', best: 0, today: 0, streak: 0 }, keys: null, ctrl: ['keys', 'keys', 'mouse', 'keys'], mute: false });
 
 function upCfg(up) {
@@ -577,11 +597,17 @@ function nightOptions(s) {
   }
   return out;
 }
+// Riders and cold drinks come on some levels only. Each one is met alone the first time, whatever level the player is on.
+function extras(s, o, n) {
+  const r = rng(o.seed ^ 0x5bd1e995), a = r() < .5, b = r() < .55, k = s.know || {}, box = n >= BOX_AT, ice = n >= ICE_AT;
+  if (box && !k.box) return { box: !isBig(n), ice: false, boxNew: !isBig(n) }; if (ice && !k.ice) return { box: false, ice: !isBig(n), boxNew: false };
+  return { box: box && a, ice: ice && b, boxNew: false };
+}
 function nightCfg(s, o, n) {
   n = n || s.night; const up = upCfg(s.up); if (isBig(n)) { up.price *= 1.3; up.rival = rivalShare(n); } up.price *= 1 + .02 * s.decor.length; up.city = CITIES[chapterOf(n)].id;
   up.patience *= Math.max(.8, 1 - .01 * Math.floor((n - 1) / 10)); const pet = PETS.find(p => p.id === s.pet); if (pet) pet.fx(up);
   const mastery = {}; for (const k in s.mast) mastery[k] = masteryLvl(s.mast[k]);
-  return baseCfg(Object.assign({ night: n, heat: s.heat * (isBig(n) ? 1.1 : 1), mastery, regulars: n >= 2 ? REG_COUNT : 0, replay: n < s.night }, up, o));
+  return baseCfg(Object.assign({ night: n, heat: s.heat * (isBig(n) ? 1.1 : 1), mastery, regulars: n >= 2 ? REG_COUNT : 0, replay: n < s.night }, up, extras(s, o, n), o));
 }
 const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 // Same upgrades for everyone, so only skill changes the daily score.
@@ -605,6 +631,7 @@ function finishNight(s, G, today) {
     if (d.last !== today) { const y = new Date(today + 'T12:00'); y.setDate(y.getDate() - 1); d.streak = d.last === dayKey(y) ? d.streak + 1 : 1; d.today = 0; d.last = today; res.bonus = 50 + Math.min(d.streak, 10) * 10; s.coins += res.bonus; }
     if (G.money > d.today) d.today = G.money; if (G.money > d.best) { d.best = G.money; res.record = true; }
   } else {
+    if (G.c.box) s.know.box = 1; if (G.c.ice) s.know.ice = 1;
     const n = G.c.night, gift = giftAt(n); if (G.c.replay) res.money = Math.round(G.money / 2);
     s.coins += res.money; s.lv[n] = Math.max(s.lv[n] || 0, stars); s.stars = lvStars(s); if (G.money > s.best) { s.best = G.money; res.record = n > 1; }
     if (gift && stars >= 2 && !s.hats.includes(gift.id)) { s.hats.push(gift.id); res.gift = gift.id; }

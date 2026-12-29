@@ -1,7 +1,7 @@
 // ---- Rooms: one device runs the game, the others send their moves and draw what it reports ----
 // room: { host, code, me (seat), all (host: guests), st (last room state), base (parts of the save that must come back) }
 // Guests with w only watch: they have no seat. room.watch is the same wish on the guest's side.
-const PROTO = 1, MAXP = 4, MAXW = 4; let room = null, roomNote = '', typed = '';
+const PROTO = 2, MAXP = 4, MAXW = 4; let room = null, roomNote = '', typed = '';
 const isGuest = () => !!room && !room.host, mySeats = () => !room ? everyone() : room.me < 0 ? [] : [room.me], players = () => room.all.filter(m => !m.w), watchers = () => room.all.filter(m => m.w && m.on);
 const num = (v, a, b) => clamp(Number.isFinite(+v) ? +v : 0, a, b), int = (v, a, b) => Math.round(num(v, a, b)), list = v => Array.isArray(v) ? v : [];
 const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, '').slice(0, 10);
@@ -119,8 +119,8 @@ const hostFx = l => { for (const m of room.all) if (m.on) m.fx = [...(m.fx || []
 // ---- Game state as short lists ----
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, ids = new WeakMap(); let nextId = 1;
 const idOf = o => { if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };
-const packItem = it => !it ? 0 : it.t === 'plate' ? it.c : it.t, KNOWN = new Set(['burnt', ...Object.keys(ING), ...Object.keys(RAW_OF)]);
-const openItem = v => Array.isArray(v) ? { t: 'plate', c: v.filter(x => KNOWN.has(x)).slice(0, 6), by: 0 } : KNOWN.has(v) ? { t: v, c: null, by: 0 } : null;
+const packItem = it => !it ? 0 : it.t === 'plate' ? (it.box ? ['#', ...it.c] : it.c) : it.t, KNOWN = new Set(['burnt', ...Object.keys(DRINK), ...Object.keys(ING), ...Object.keys(RAW_OF)]);
+const openItem = v => Array.isArray(v) ? { t: 'plate', c: v.filter(x => KNOWN.has(x)).slice(0, 6), by: 0, box: v[0] === '#' } : KNOWN.has(v) ? { t: v, c: null, by: 0 } : null;
 const packInput = n => { const o = [r2(n.x), r2(n.y), n.act ? 1 : 0], a = n.aim; if (a || n.face) o.push(n.face ? [r2(n.face.x), r2(n.face.y)] : 0); if (a) o.push(a.tile ? ['t', a.tile.x, a.tile.y] : a.floor ? ['f', r1(a.floor.x), r1(a.floor.y)] : a.toss ? ['s', r1(a.toss.x), r1(a.toss.y)] : 0); return o; };
 function unpackInput(e) {
   e = list(e); const n = { x: num(e[0], -999, 999), y: num(e[1], -999, 999), act: !!e[2] }; if (Array.isArray(e[3])) n.face = { x: num(e[3][0], -1, 1), y: num(e[3][1], -1, 1) };
@@ -132,7 +132,7 @@ function packGame(G) {
   return { t: 's', g: room.gid, T: r2(G.t), v: [G.money, G.served, G.total, G.lost, G.combo, G.turn, G.tide ? 1 : 0, G.dark ? 1 : 0, r1(G.wind), G.version, G.warn], i: tiles, r: crates,
     p: G.p.map(p => [r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.fx), r2(p.fy), packItem(p.hold), r2(p.stun), p.moving ? 1 : 0, r2(p.shake), r2(p.bump)]),
     f: G.floor.map(f => [idOf(f), r1(f.x), r1(f.y), r1(f.t), packItem(f.it)]), y: G.fly.map(f => [idOf(f), r1(f.x), r1(f.y), r1(f.vx), r1(f.vy), r2(f.t), r2(f.life), packItem(f.it)]),
-    c: G.cust.map(u => [u.id, u.seat, u.dish, u.vip ? 1 : 0, r2(u.pat), r1(u.max), r1(u.x), ['in', 'wait', 'out'].indexOf(u.state), u.happy ? 1 : 0, r2(u.vx || 0), u.look, u.reg]),
+    c: G.cust.map(u => [u.id, u.seat, u.dish, u.vip ? 1 : 0, r2(u.pat), r1(u.max), r1(u.x), ['in', 'wait', 'out'].indexOf(u.state), u.happy ? 1 : 0, r2(u.vx || 0), u.look, u.reg, u.box, u.cold ? 1 : 0]),
     k: G.cat && [r1(G.cat.x), r1(G.cat.y), r2(G.cat.vx || 0), packItem(G.cat.it)], h: G.ghost && [r1(G.ghost.x), r1(G.ghost.y), r2(G.ghost.out)] };
 }
 
@@ -188,7 +188,7 @@ function takeSnap(s) {
   const K = room.known, keep = {}, same = (k, make) => keep[k] = K[k] || make();
   G.floor = list(s.f).flatMap(f => { const it = openItem(f[4]), id = 'f' + int(f[0], 0, 1e9); if (!it) return []; const o = same(id, () => ({ x: num(f[1], -99, 999), y: num(f[2], -99, 999) })); o.id = id; o.it = it; o.t = num(f[3], 0, 99); at.f[id] = [num(f[1], -99, 999), num(f[2], -99, 999)]; return [o]; });
   G.fly = list(s.y).flatMap(f => { const it = openItem(f[7]); return it ? [{ it, x: num(f[1], -99, 999), y: num(f[2], -99, 999), vx: num(f[3], -999, 999), vy: num(f[4], -999, 999), t: num(f[5], 0, 9), life: num(f[6], .01, 9) }] : []; });
-  G.cust = list(s.c).flatMap(u => { if (!RBY[u[2]]) return []; const id = 'c' + int(u[0], 0, 1e6), o = same(id, () => ({ x: num(u[6], -99, 1100) })); at.c[id] = num(u[6], -99, 1100); return [Object.assign(o, { id: int(u[0], 0, 1e6), key: id, seat: int(u[1], 0, SEATS - 1), dish: u[2], vip: !!u[3], pat: num(u[4], 0, 999), max: num(u[5], 1, 999), sx: 100 + int(u[1], 0, SEATS - 1) * 152, state: ['in', 'wait', 'out'][int(u[7], 0, 2)], happy: !!u[8], vx: num(u[9], -9, 9), look: int(u[10], 0, 1e6), reg: u[11] == null ? null : int(u[11], 0, REGS.length - 1) })]; });
+  G.cust = list(s.c).flatMap(u => { if (!RBY[u[2]]) return []; const id = 'c' + int(u[0], 0, 1e6), o = same(id, () => ({ x: num(u[6], -99, 1100) })); at.c[id] = num(u[6], -99, 1100); return [Object.assign(o, { id: int(u[0], 0, 1e6), key: id, seat: int(u[1], 0, SEATS - 1), dish: u[2], vip: !!u[3], pat: num(u[4], 0, 999), max: num(u[5], 1, 999), sx: 100 + int(u[1], 0, SEATS - 1) * 152, state: ['in', 'wait', 'out'][int(u[7], 0, 2)], happy: !!u[8], vx: num(u[9], -9, 9), look: int(u[10], 0, 1e6), reg: u[11] == null ? null : int(u[11], 0, REGS.length - 1), box: int(u[12], 0, RIDERS.length), cold: !!u[13] })]; });
   G.cat = Array.isArray(s.k) ? Object.assign(G.cat || { x: num(s.k[0], -99, 999), y: num(s.k[1], -99, 999) }, { vx: num(s.k[2], -1, 1), it: openItem(s.k[3]) }) : null; G.ghost = Array.isArray(s.h) ? Object.assign(G.ghost || { x: num(s.h[0], -99, 999), y: num(s.h[1], -99, 999) }, { out: num(s.h[2], 0, 2) }) : null;
   room.known = keep; room.snaps.push(at); if (room.snaps.length > 20) room.snaps.shift(); room.snapAt = performance.now();
   if (room.me < 0) { room.pred = null; return; }

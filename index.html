@@ -201,7 +201,10 @@ const ING = {
 };
 const RAW_OF = {};
 for (const k in ING) { const g = ING[k]; RAW_OF[g.ready ? k : g.cook || g.chop || g.pull] = k; }
-const DRINK = { teh: 1, dmilo: 1, wkopi: 1 };
+// A pulled drink turns cold at the ice box.
+const ICED = { teh: 'iteh', dmilo: 'imilo', wkopi: 'ikopi' }, DRINK = { teh: 1, dmilo: 1, wkopi: 1, iteh: 1, imilo: 1, ikopi: 1 };
+// Delivery riders take food in a box, never on a plate. Made-up names. First levels with riders and with cold drinks:
+const RIDERS = [{ n: 'Gerab', col: '#1fa84f' }, { n: 'Pandan', col: '#e83e8c' }, { n: 'Sopi', col: '#f2622e' }], BOX_AT = 16, ICE_AT = 21;
 const isPart = t => RAW_OF[t] && !DRINK[t];
 
 const RECIPES = [
@@ -323,7 +326,7 @@ function pickMenu(r, night) {
 
 function baseCfg(o) {
   return Object.assign({ seed: 1, loc: 'kampung', event: 'calm', event2: null, perk: null, menu: ['teh', 'telur'], night: 1, heat: 1, mastery: {},
-    speed: 1, cook: 1, burn: 1, patience: 1, stoves: 0, auto: false, reach: 0, price: 1, regulars: 0, city: 'kk', tip: 1, chop: 0, pull: 0, safe: 0, grip: 0, eggs: 1, rival: 0, people: 2 }, o);
+    speed: 1, cook: 1, burn: 1, patience: 1, stoves: 0, auto: false, reach: 0, price: 1, regulars: 0, city: 'kk', tip: 1, chop: 0, pull: 0, safe: 0, grip: 0, eggs: 1, rival: 0, people: 2, box: false, ice: false, boxNew: false }, o);
 }
 
 // More people, more customers. One person runs both cooks and switches between them.
@@ -332,7 +335,7 @@ function newGame(c) {
   const r = rng(c.seed), loc = LOCS.find(l => l.id === c.loc), ev = EVENTS.find(e => e.id === c.event), ev2 = EVENTS.find(e => e.id === c.event2);
   const G = { c, r, loc, evs: [c.event, c.event2].filter(Boolean), mult: ev.mult * (ev2 ? ev2.mult * 1.15 : 1), t: 0, grid: [], floor: [], fly: [], cust: [], fx: [], money: 0, tips: 0, served: 0, lost: 0, total: 0, combo: 0, bestCombo: 0,
     next: 2, over: false, turn: 0, solo: c.people === 1, sel: 0, tide: false, tideWarn: false, dark: false, cat: null, catT: 14, ghost: null, ghostT: 12, shuffleT: 40, swapT: 25, vipT: 35,
-    menu: c.menu, dish: {}, safe: c.safe, quakeT: 22, wind: 0, uid: 1, version: 0, warn: '' };
+    menu: c.menu, dish: {}, safe: c.safe, quakeT: 22, rideT: 8, rides: 0, colds: 0, wind: 0, uid: 1, version: 0, warn: '' };
   let xs = c.stoves + (c.perk === 'stove' ? 1 : 0) + (c.people > 2 ? 1 : 0);
   const slots = [];
   for (let y = 0; y < ROWS; y++) { G.grid.push([]); for (let x = 0; x < COLS; x++) {
@@ -344,9 +347,17 @@ function newGame(c) {
     G.grid[y].push(t);
   } }
   shuffle(r, slots); menuRaws(c.menu).forEach((ing, i) => { slots[i].k = 'crate'; slots[i].ing = ing; });
+  if (c.box) station(G, 'boxes', 'plates'); if (c.ice) station(G, 'ice', 'tarik');
   const P = (x, y) => ({ x, y, vx: 0, vy: 0, fx: 0, fy: -1, hold: null, stun: 0, walk: 0, moving: false, shake: 0, bump: 0, aim: null, still: 0, st: newStats() });
   const row = loc.id === 'pulau' ? 1.5 : 2.5; G.p = [P(3.5 * T, row * T), P(13.5 * T + (loc.id === 'feri' ? T : 0), row * T), P(2.5 * T, 5.5 * T), P(14.5 * T, 5.5 * T)].slice(0, Math.max(2, c.people));
   return G;
+}
+
+// Turn the free counter closest to a station into a new one. Counters that divide the kitchen stay as they are.
+function station(G, kind, by) {
+  const all = G.grid.flat(), sides = t => [[0, 1], [0, -1], [1, 0], [-1, 0]].filter(([a, b]) => walkable(G, G.grid[t.y + b] && G.grid[t.y + b][t.x + a])).length; let best = null, bd = 1e9;
+  for (const t of all) if (t.k === 'counter' && sides(t) === 1) for (const o of all) if (o.k === by) { const d = hyp(t.x - o.x, t.y - o.y); if (d < bd) { bd = d; best = t; } }
+  if (best) best.k = kind;
 }
 
 // The mix-up event moves every person on to the next cook.
@@ -367,10 +378,11 @@ function canAdd(G, plate, part) {
   return G.menu.some(id => !RBY[id].drink && all.every(c => RBY[id].c.includes(c)));
 }
 function addPart(G, plate, it) { if (!canAdd(G, plate, it.t)) return false; plate.c.push(it.t); plate.by |= it.by; return true; }
+const orderKey = c => c.cold ? ICED[RBY[c.dish].c[0]] : RBY[c.dish].key;
 function wanted(G, it) {
   if (it.t !== 'plate' && !DRINK[it.t]) return null;
   const k = itemKey(it); let best = null;
-  for (const c of G.cust) if (c.state !== 'out' && RBY[c.dish].key === k && (!best || c.pat < best.pat)) best = c;
+  for (const c of G.cust) if (c.state !== 'out' && orderKey(c) === k && !c.box === !it.box && (!best || c.pat < best.pat)) best = c;
   return best;
 }
 
@@ -379,8 +391,8 @@ function serve(G, it, w) {
   const R = RBY[c.dish], team = !!(it.by & it.by - 1);
   if (team) { G.combo += hasEv(G, 'date') ? 2 : 1; G.bestCombo = Math.max(G.bestCombo, G.combo); }
   const mult = 1 + Math.min(G.combo, 20) * 0.1;
-  const base = R.p * G.c.price * G.mult * (1 + 0.1 * (G.c.mastery[c.dish] || 0)) * (c.vip ? 4 : 1);
-  const tip = R.p * 0.5 * (c.pat / c.max) * mult * (G.c.perk === 'tips' ? 2 : 1) * G.c.tip;
+  const price = (R.p + (c.cold ? 2 : 0)) * (c.box ? 1.5 : 1), base = price * G.c.price * G.mult * (1 + 0.1 * (G.c.mastery[c.dish] || 0)) * (c.vip ? 4 : 1);
+  const tip = price * 0.5 * (c.pat / c.max) * mult * (G.c.perk === 'tips' ? 2 : 1) * G.c.tip;
   const sum = Math.round(base + tip);
   G.money += sum; G.tips += tip; G.served++; G.dish[c.dish] = (G.dish[c.dish] || 0) + 1;
   c.state = 'out'; c.happy = true; c.vx = G.r() < 0.5 ? -1 : 1;
@@ -415,10 +427,14 @@ function put(G, tl, it, w) {
       if (it.t === tl.ing) { sfx(G, 'put'); return null; }
       if (it.t === 'plate' && ING[tl.ing].ready && addPart(G, it, mk(tl.ing, w))) { P.points++; sfx(G, 'plate'); return it; }
       return undefined;
-    case 'plates':
-      if (it.t === 'plate' && !it.c.length) return null;
-      if (isPart(it.t)) { const pl = mk('plate', w); if (addPart(G, pl, it)) { sfx(G, 'plate'); return pl; } }
+    case 'ice': if (!ICED[it.t]) return undefined; it.t = ICED[it.t]; it.by |= 1 << w; P.points++; sfx(G, 'ding'); return it;
+    // Food can move between a plate and a box, so a mix-up never wastes a dish.
+    case 'boxes': case 'plates': {
+      const box = tl.k === 'boxes';
+      if (it.t === 'plate') { if (!it.box === !box) return it.c.length ? undefined : null; it.box = box; sfx(G, 'plate'); return it; }
+      if (isPart(it.t)) { const pl = mk('plate', w); pl.box = box; if (addPart(G, pl, it)) { sfx(G, 'plate'); return pl; } }
       return undefined;
+    }
   }
   return undefined;
 }
@@ -463,7 +479,7 @@ function act(G, i) {
       return;
     }
     if (tl.k === 'crate') { p.hold = mk(tl.ing, i); sfx(G, 'take'); }
-    else if (tl.k === 'plates') { p.hold = mk('plate', i); sfx(G, 'take'); }
+    else if (tl.k === 'plates' || tl.k === 'boxes') { p.hold = mk('plate', i); p.hold.box = tl.k === 'boxes'; sfx(G, 'take'); }
     else if (tl.item && tl.k === 'counter') { p.hold = tl.item; p.hold.by |= 1 << i; tl.item = null; sfx(G, 'take'); }
     else if (tl.item && tl.done) { p.hold = tl.item; p.hold.by |= 1 << i; tl.item = null; tl.done = false; tl.prog = 0; sfx(G, 'take'); }
     else if (tl.item && tl.k !== 'stove') { tl.prog += 1; tl.item.by |= 1 << i; p.st.taps++; sfx(G, tl.k === 'board' ? 'chop' : 'pour'); finishTap(G, tl, i); }
@@ -504,7 +520,7 @@ function land(G, f) {
   const x = clamp(f.x, 4, COLS * T - 4), y = clamp(f.y, 4, ROWS * T - 4), tl = tileAt(G, x, y);
   if (tl.k === 'water' && G.tide) { sfx(G, 'splash'); say(G, x, y, 'Splash!', '#fff'); G.p[f.w].st.drops++; return; }
   if (!walkable(G, tl)) {
-    if (tl.k !== 'crate' && tl.k !== 'plates') {
+    if (!['crate', 'plates', 'boxes', 'ice'].includes(tl.k)) {
       const left = put(G, tl, f.it, f.w);
       if (left === null) { if (tl.k !== 'counter' && tl.k !== 'trash') { say(G, x, y, 'Trick shot!', '#ffc233'); G.p[f.w].st.points += 2; G.p[f.w].st.throws++; } return; }
       if (left) f.it = left;
@@ -526,6 +542,9 @@ function movePlayer(G, p, dx, dy) {
 function addCustomer(G, dish, vip) {
   const free = []; for (let s = 0; s < SEATS; s++) if (!G.cust.some(c => c.seat === s && c.state !== 'out')) free.push(s);
   if (!free.length) return false;
+  // One rider at a time, and the first one comes early.
+  const food = G.menu.filter(id => !RBY[id].drink), rider = G.c.box && !vip && !dish && food.length && G.t > G.rideT && !G.cust.some(c => c.box && c.state !== 'out') && (!G.rides || G.r() < .6);
+  if (rider) { dish = pick(G.r, food); G.rideT = G.t + 14; G.rides++; }
   if (!dish) {
     const bag = []; for (const id of G.menu) {
       const same = G.cust.filter(c => c.state !== 'out' && c.dish === id).length; if (same >= 2 && G.menu.length > 2) continue;
@@ -533,10 +552,11 @@ function addCustomer(G, dish, vip) {
     }
     dish = pick(G.r, bag.length ? bag : G.menu);
   }
-  const seat = pick(G.r, free), max = (42 + 9 * RBY[dish].c.length) * WAITS[G.c.people] * G.c.patience * (G.loc.pat || 1) * (G.c.perk === 'calm' ? 1.3 : 1) * (vip ? .75 : 1) * (G.c.night === 1 ? 1.4 : 1);
+  const cold = !!G.c.ice && RBY[dish].drink && (!G.colds || G.r() < .5); if (cold) G.colds++;
+  const seat = pick(G.r, free), max = (rider ? G.c.boxNew ? 1.3 : G.solo ? 1.15 : .85 : 1) * (42 + 9 * RBY[dish].c.length) * WAITS[G.c.people] * G.c.patience * (G.loc.pat || 1) * (G.c.perk === 'calm' ? 1.3 : 1) * (vip ? .75 : 1) * (G.c.night === 1 ? 1.4 : 1);
   const side = G.r() < .5 ? -40 : 1000;
-  const c = { id: G.uid++, seat, dish, vip: !!vip, pat: max, max, x: side, sx: 100 + seat * 152, state: 'in', look: Math.floor(G.r() * 1e6), reg: null };
-  if (!vip && G.c.regulars > 0 && G.r() < .3) {
+  const c = { id: G.uid++, seat, dish, vip: !!vip, pat: max, max, x: side, sx: 100 + seat * 152, state: 'in', look: Math.floor(G.r() * 1e6), reg: null, box: rider ? 1 + Math.floor(G.r() * RIDERS.length) : 0, cold };
+  if (rider) say(G, c.sx, 60, RIDERS[c.box - 1].n + '!', RIDERS[c.box - 1].col); else if (!vip && G.c.regulars > 0 && G.r() < .3) {
     const reg = Math.floor(G.r() * G.c.regulars); if (!G.cust.some(o => o.reg === reg)) c.reg = reg;
   }
   G.cust.push(c); G.total++; sfx(G, 'bell'); return true;
@@ -742,7 +762,7 @@ const MASTERY = [10, 25, 50, 90, 150];
 const masteryLvl = n => MASTERY.filter(m => (n || 0) >= m).length;
 const REG_COUNT = 8, HEARTS = [2, 6, 12];
 
-const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, wins: [0, 0, 0, 0], medals: {}, people: 2,
+const newSave = () => ({ v: 1, seed: Math.floor(Math.random() * 1e9), night: 1, coins: 0, up: {}, heat: 1, mast: {}, regs: {}, served: 0, best: 0, bestCombo: 0, stars: 0, lv: {}, seen: {}, pet: '', pets: [], decor: [], boost: {}, know: {}, wins: [0, 0, 0, 0], medals: {}, people: 2,
   names: ['', '', '', ''], look: [{ hair: 0, skin: 1, shirt: 0, hat: 'none' }, { hair: 2, skin: 0, shirt: 1, hat: 'none' }, { hair: 1, skin: 2, shirt: 3, hat: 'none' }, { hair: 3, skin: 1, shirt: 2, hat: 'none' }], hats: ['none'], daily: { last: '', best: 0, today: 0, streak: 0 }, keys: null, ctrl: ['keys', 'keys', 'mouse', 'keys'], mute: false });
 
 function upCfg(up) {
@@ -766,11 +786,17 @@ function nightOptions(s) {
   }
   return out;
 }
+// Riders and cold drinks come on some levels only. Each one is met alone the first time, whatever level the player is on.
+function extras(s, o, n) {
+  const r = rng(o.seed ^ 0x5bd1e995), a = r() < .5, b = r() < .55, k = s.know || {}, box = n >= BOX_AT, ice = n >= ICE_AT;
+  if (box && !k.box) return { box: !isBig(n), ice: false, boxNew: !isBig(n) }; if (ice && !k.ice) return { box: false, ice: !isBig(n), boxNew: false };
+  return { box: box && a, ice: ice && b, boxNew: false };
+}
 function nightCfg(s, o, n) {
   n = n || s.night; const up = upCfg(s.up); if (isBig(n)) { up.price *= 1.3; up.rival = rivalShare(n); } up.price *= 1 + .02 * s.decor.length; up.city = CITIES[chapterOf(n)].id;
   up.patience *= Math.max(.8, 1 - .01 * Math.floor((n - 1) / 10)); const pet = PETS.find(p => p.id === s.pet); if (pet) pet.fx(up);
   const mastery = {}; for (const k in s.mast) mastery[k] = masteryLvl(s.mast[k]);
-  return baseCfg(Object.assign({ night: n, heat: s.heat * (isBig(n) ? 1.1 : 1), mastery, regulars: n >= 2 ? REG_COUNT : 0, replay: n < s.night }, up, o));
+  return baseCfg(Object.assign({ night: n, heat: s.heat * (isBig(n) ? 1.1 : 1), mastery, regulars: n >= 2 ? REG_COUNT : 0, replay: n < s.night }, up, extras(s, o, n), o));
 }
 const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 // Same upgrades for everyone, so only skill changes the daily score.
@@ -794,6 +820,7 @@ function finishNight(s, G, today) {
     if (d.last !== today) { const y = new Date(today + 'T12:00'); y.setDate(y.getDate() - 1); d.streak = d.last === dayKey(y) ? d.streak + 1 : 1; d.today = 0; d.last = today; res.bonus = 50 + Math.min(d.streak, 10) * 10; s.coins += res.bonus; }
     if (G.money > d.today) d.today = G.money; if (G.money > d.best) { d.best = G.money; res.record = true; }
   } else {
+    if (G.c.box) s.know.box = 1; if (G.c.ice) s.know.ice = 1;
     const n = G.c.night, gift = giftAt(n); if (G.c.replay) res.money = Math.round(G.money / 2);
     s.coins += res.money; s.lv[n] = Math.max(s.lv[n] || 0, stars); s.stars = lvStars(s); if (G.money > s.best) { s.best = G.money; res.record = n > 1; }
     if (gift && stars >= 2 && !s.hats.includes(gift.id)) { s.hats.push(gift.id); res.gift = gift.id; }
@@ -834,22 +861,29 @@ function dots(g, n, spread, r, f, seed) { const q = rng(seed); for (let i = 0; i
 function text(g, s, x, y, size, f, align, weight) { g.font = (weight || 700) + ' ' + size + 'px ' + FONT; g.textAlign = align || 'center'; g.fillStyle = f; g.fillText(s, x, y); }
 
 // Each drink has its own cup and colour, so orders can be told apart at a glance. done: pulled and ready to serve.
+// Ready drinks steam when hot, and carry ice and a blue straw when cold.
+function steam(g, y) { for (const x of [-4, 3]) { g.strokeStyle = '#fff'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - 4, y - 2, x, y - 4); g.quadraticCurveTo(x + 3, y - 5.5, x, y - 7); g.stroke(); } }
+function iceCube(g, x, y, r) { g.save(); g.translate(x, y); g.rotate(r); rr(g, -4.5, -4.5, 9, 9, 2, '#8fd8f5'); rr(g, -3, -3, 5, 5, 1.5, '#effbff'); g.restore(); }
+function iced(g, y) { line(g, 5, y + 2, 8, y - 7, 3.5, '#2f8fe0'); iceCube(g, -5, y - 1, .3); iceCube(g, 3, y - 2, -.35); }
 // Teh: a clear mug with a handle, milky orange, a thin layer of froth inside the glass.
-function tehMug(g, done) {
+function tehMug(g, done, cold) {
+  if (done && !cold) steam(g, -10);
   g.strokeStyle = '#a9cfe0'; g.lineWidth = 4; g.beginPath(); g.arc(9, 1, 6.5, -Math.PI / 2, Math.PI / 2); g.stroke(); rr(g, -12, -12, 21, 27, 4, '#e3f3fa'); rr(g, -9.5, -7, 16, 19.5, 3, done ? '#e07f3c' : '#a3300c');
-  if (done) { rr(g, -9.5, -9, 16, 6, 2.5, '#f6d3a6'); circ(g, -5, -5, 1.3, '#fff0d8'); circ(g, 1, -6.5, 1.5, '#fff0d8'); } line(g, -6, 0, -6, 9, 2, 'rgba(255,255,255,.55)');
+  if (done) { rr(g, -9.5, -9, 16, 6, 2.5, '#f6d3a6'); circ(g, -5, -5, 1.3, '#fff0d8'); circ(g, 1, -6.5, 1.5, '#fff0d8'); } if (cold) iced(g, -9); line(g, -6, 0, -6, 9, 2, 'rgba(255,255,255,.55)');
 }
-// Choc malt: a tall green cup, with a straw once it is ready.
-function maltCup(g, done) {
-  if (done) { line(g, 2, -6, 5, -14, 3.5, '#ffc233'); line(g, 5, -14, 10, -14, 3.5, '#ffc233'); } poly(g, [[-10, -7], [10, -7], [7, 15], [-7, 15]], '#1f9d4d'); poly(g, [[-9, 0], [9, 0], [8.6, 3], [-8.6, 3]], '#c9f27a'); poly(g, [[-8.2, 6], [8.2, 6], [7.8, 9], [-7.8, 9]], '#c9f27a');
-  ell(g, 0, -7, 10, 4, '#167a3a'); ell(g, 0, -7, 8, 2.8, done ? '#9a6238' : '#3d1c0c'); if (done) { circ(g, -4, -7.5, 1.8, '#e8c9a4'); circ(g, -1, -6.3, 1.4, '#e8c9a4'); }
+// Choc malt: a tall green cup.
+function maltCup(g, done, cold) {
+  if (done && !cold) steam(g, -9); poly(g, [[-10, -7], [10, -7], [7, 15], [-7, 15]], '#1f9d4d'); poly(g, [[-9, 0], [9, 0], [8.6, 3], [-8.6, 3]], '#c9f27a'); poly(g, [[-8.2, 6], [8.2, 6], [7.8, 9], [-7.8, 9]], '#c9f27a');
+  ell(g, 0, -7, 10, 4, '#167a3a'); ell(g, 0, -7, 8, 2.8, done ? '#9a6238' : '#3d1c0c'); if (done) { circ(g, -4, -7.5, 1.8, '#e8c9a4'); circ(g, -1, -6.3, 1.4, '#e8c9a4'); } if (cold) iced(g, -8);
 }
 // Kopi: a low white cup with a blue rim, on a saucer.
-function kopiCup(g, done) {
+function kopiCup(g, done, cold) {
+  if (done && !cold) steam(g, -9);
   ell(g, 0, 12, 17, 4.5, '#2f6fd0'); ell(g, 0, 11, 14, 3, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.beginPath(); g.arc(12, 0, 5, -Math.PI / 2, Math.PI / 2); g.stroke(); g.beginPath(); g.fillStyle = '#fff'; g.moveTo(-13, -6); g.lineTo(13, -6); g.quadraticCurveTo(12, 11, 5, 11); g.lineTo(-5, 11); g.quadraticCurveTo(-12, 11, -13, -6); g.fill();
-  ell(g, 0, -6, 13, 5, '#2f6fd0'); ell(g, 0, -6, 11, 3.8, done ? '#ecd2ac' : '#1d0f0a'); if (done) ell(g, 0, -6, 5, 1.7, '#8a5a35'); for (const x of [-6, 0, 6]) circ(g, x, 3, 1.7, '#2f6fd0');
+  ell(g, 0, -6, 13, 5, '#2f6fd0'); ell(g, 0, -6, 11, 3.8, done ? '#ecd2ac' : '#1d0f0a'); if (done) ell(g, 0, -6, 5, 1.7, '#8a5a35'); for (const x of [-6, 0, 6]) circ(g, x, 3, 1.7, '#2f6fd0'); if (cold) iced(g, -8);
 }
 const FOOD = {
+  iteh(g) { tehMug(g, true, true); }, imilo(g) { maltCup(g, true, true); }, ikopi(g) { kopiCup(g, true, true); }, icebox(g) { iceCube(g, -6, 5, .2); iceCube(g, 6, 4, -.25); iceCube(g, 0, -6, .5); },
   rice(g) { ell(g, 0, 3, 14, 10, '#d9dfe6'); ell(g, 0, 1, 13, 10, '#fff'); dots(g, 9, 8, 1.3, '#dfe5ea', 3); },
   sambal(g) { ell(g, 0, 4, 12, 7, '#8f1d17'); ell(g, 0, 2, 11, 7, '#cf3324'); dots(g, 6, 7, 1.5, '#f4b13d', 4); },
   kari(g) { ell(g, 0, 4, 14, 8, '#8a4a10'); ell(g, 0, 1, 12, 7, '#e08a1e'); circ(g, -4, 0, 2.5, '#f6b545'); circ(g, 5, 2, 2, '#b8341c'); },
@@ -892,15 +926,18 @@ function noodles(g, a, b) { ell(g, 0, 3, 15, 9, b); g.strokeStyle = a; g.lineWid
 function sticks(g, a, b) { for (const x of [-8, 0, 8]) { line(g, x - 2, 15, x + 2, -14, 2, '#e9cf9c'); line(g, x - .6, 5, x + 1.4, -9, 7, b); line(g, x - 1.2, 3, x + .6, -8, 4, a); } }
 const PLACE = { rice: [-6, 1], roti: [-3, -1], fmee: [-3, 0], cais: [0, 0], fsatay: [-6, 0], fegg: [7, -4], sambal: [9, 6], kari: [9, 6], fayam: [5, 5], ctimun: [10, 3], sirap: [0, -4], cdurian: [8, 0], ccili: [-9, 6], gula: [2, 5], fudang: [6, 3], kuah: [0, 0], kacang: [0, 6], kimchi: [8, 5], cikan: [6, 0], ctomato: [8, 4], fdaging: [2, 2], bun: [-1, -1], keju: [4, 5], fkentang: [-8, 0], fdori: [6, 3] };
 const LAYER = ['kuah', 'rice', 'roti', 'fmee', 'cais', 'fsatay', 'kimchi', 'fkentang', 'bun', 'fdori', 'fdaging', 'cikan', 'gula', 'keju', 'ctomato', 'fayam', 'fudang', 'fegg', 'kari', 'sambal', 'kacang', 'ctimun', 'cdurian', 'ccili', 'sirap'];
-function drawPlate(g, comps) {
-  ell(g, 0, 4, 23, 16, '#a9b8c9'); ell(g, 0, 2, 23, 16, '#fff'); ell(g, 0, 2, 17, 11, '#dfe9f2'); if (!comps.includes('cais')) ell(g, 0, 2, 17, 10, '#4fa85a', -.12);
+// An open brown takeaway box, with its lid up at the back.
+function drawBox(g) { poly(g, [[-19, -8], [-15, -20], [15, -20], [19, -8]], '#b8793a'); poly(g, [[-15, -9.500], [-12, -17.500], [12, -17.500], [15, -9.500]], '#d99b58'); poly(g, [[-22, -8], [22, -8], [17, 19], [-17, 19]], '#c98a48'); poly(g, [[-18, -5], [18, -5], [15, 11], [-15, 11]], '#fff3dc'); rr(g, -17, 13, 34, 6, 2, '#a56a30'); }
+function drawPlate(g, comps, box) {
+  if (box) { drawBox(g); g.translate(0, 1); g.scale(.86, .78); }
+  else { ell(g, 0, 4, 23, 16, '#a9b8c9'); ell(g, 0, 2, 23, 16, '#fff'); ell(g, 0, 2, 17, 11, '#dfe9f2'); if (!comps.includes('cais')) ell(g, 0, 2, 17, 10, '#4fa85a', -.12); }
   for (const k of LAYER) if (comps.includes(k)) {
     g.save(); g.translate(PLACE[k][0], PLACE[k][1]); g.scale(.72, .72);
     if (k === 'sirap') { poly(g, [[-9, 4], [0, -10], [9, 4], [4, 9], [0, 3], [-5, 10]], COL.pink); circ(g, 0, -10, 4, '#c22b55'); } else FOOD[k](g); g.restore();
   }
 }
-const itemSpr = (it, z) => it.t === 'plate' ? spr('pl:' + it.c.slice().sort(), 52, 44, g => drawPlate(g, it.c), z, 1.3) : spr(it.t, 40, 40, FOOD[it.t], z, 1.3);
-const dishSpr = (id, z) => itemSpr(RBY[id].drink ? { t: RBY[id].c[0] } : { t: 'plate', c: RBY[id].c }, z);
+const itemSpr = (it, z) => it.t === 'plate' ? spr((it.box ? 'bx:' : 'pl:') + it.c.slice().sort(), 52, 44, g => drawPlate(g, it.c, it.box), z, 1.3) : spr(it.t, 40, 40, FOOD[it.t], z, 1.3);
+const dishSpr = (id, z, box, cold) => itemSpr(RBY[id].drink ? { t: cold ? ICED[RBY[id].c[0]] : RBY[id].c[0] } : { t: 'plate', c: RBY[id].c, box }, z);
 function put2(g, c, x, y, s) { const w = c.width / c.k * (s || 1), h = c.height / c.k * (s || 1); g.drawImage(c, snap(x - w / 2), snap(y - h / 2), w, h); }
 
 function drawHat(g, id, y) {
@@ -918,7 +955,8 @@ function drawHat(g, id, y) {
   if (id === 'cap') { g.fillStyle = '#e2323c'; g.beginPath(); g.arc(0, y + 5, 15.5, Math.PI, 0); g.fill(); rr(g, 2, y + 1, 22, 5, 2.5, '#a81e2b'); circ(g, 0, y - 10, 2, '#fff'); }
   if (id === 'bunny') for (const s of [-1, 1]) { ell(g, s * 7, y - 12, 5, 14, '#fff', s * .15); ell(g, s * 7, y - 11, 2.5, 10, '#ffb3c8', s * .15); }
   if (id === 'cowboy') { ell(g, 0, y + 3, 25, 5, '#8a5a2b'); g.fillStyle = '#a8713a'; g.beginPath(); g.moveTo(-13, y + 2); g.quadraticCurveTo(-13, y - 18, -4, y - 14); g.quadraticCurveTo(0, y - 11, 4, y - 14); g.quadraticCurveTo(13, y - 18, 13, y + 2); g.fill(); rr(g, -13, y - 2, 26, 4, 0, '#4a2f22'); }
-  if (id === 'helmet') { g.fillStyle = '#ffc233'; g.beginPath(); g.arc(0, y + 9, 17.5, Math.PI, 0); g.fill(); rr(g, -17.500, y + 7, 7, 12, 3, '#ffc233'); rr(g, 10.500, y + 7, 7, 12, 3, '#ffc233'); rr(g, -3, y - 8, 6, 15, 2, '#e2323c'); }
+  const rd = RIDERS.find(r => r.n === id), hc = rd ? rd.col : '#ffc233';
+  if (id === 'helmet' || rd) { g.fillStyle = hc; g.beginPath(); g.arc(0, y + 9, 17.5, Math.PI, 0); g.fill(); rr(g, -17.500, y + 7, 7, 12, 3, hc); rr(g, 10.500, y + 7, 7, 12, 3, hc); rr(g, -3, y - 8, 6, 15, 2, rd ? '#fff' : '#e2323c'); }
   if (id === 'pirate') { g.fillStyle = '#1f1b33'; g.beginPath(); g.moveTo(-23, y + 4); g.quadraticCurveTo(-14, y - 8, -8, y - 12); g.quadraticCurveTo(0, y - 19, 8, y - 12); g.quadraticCurveTo(14, y - 8, 23, y + 4); g.quadraticCurveTo(0, y - 3, -23, y + 4); g.fill(); circ(g, 0, y - 7, 4, '#fff'); circ(g, -1.500, y - 7.500, 1, '#1f1b33'); circ(g, 1.500, y - 7.500, 1, '#1f1b33'); }
   if (id === 'unicorn') { poly(g, [[-5, y], [0, y - 23], [5, y]], '#ffe27a'); line(g, -3, y - 5, 4, y - 8, 1.6, '#e8849a'); line(g, -2, y - 11, 2.5, y - 14, 1.6, '#e8849a'); circ(g, -11, y + 1, 5, '#ff9db8'); circ(g, 11, y + 1, 5, '#8fd4ec'); }
   if (id === 'hachi') { rr(g, -14.500, y + 3, 29, 5, 1, '#fff'); circ(g, 0, y + 5.500, 2.3, '#e2323c'); poly(g, [[13, y + 4], [24, y - 2], [22, y + 6]], '#fff'); }
@@ -968,6 +1006,7 @@ const ring = (g, x, y, r, w, f, a, b) => { g.strokeStyle = f; g.lineWidth = w; g
 const note = (g, f) => { ell(g, -8, 11, 6, 4.5, f, -.3); ell(g, 9, 8, 6, 4.5, f, -.3); line(g, -3, 10, -3, -11, 3, f); line(g, 14, 7, 14, -14, 3, f); poly(g, [[-4.500, -13], [15.500, -16], [15.500, -9], [-4.500, -6]], f); };
 // Pictures used instead of words. 40x40, centred.
 const ICON = {
+  rider(g) { g.save(); g.translate(0, 24); g.scale(1.05, 1.05); paintPerson(g, { hair: 0, skin: 1, shirtCol: RIDERS[0].col, hat: RIDERS[0].n }, 0, 0, false, ''); g.restore(); }, box(g) { g.scale(.85, .85); drawBox(g); }, cold(g) { FOOD.icebox(g); },
   calm(g) { circ(g, -1, 0, 14, '#ffe08a'); ell(g, -5, -4, 3, 3, '#f2c65a'); circ(g, 4, 5, 3.5, '#f2c65a'); circ(g, 5, -6, 2, '#f2c65a'); },
   rain(g) { circ(g, -7, -5, 8, '#dce8f5'); circ(g, 5, -8, 10, '#dce8f5'); rr(g, -15, -7, 31, 10, 5, '#dce8f5'); for (const x of [-9, 0, 9]) line(g, x + 1, 8, x - 2, 15, 3.5, '#59c3f0'); },
   cat(g) { poly(g, [[-14, -2], [-12, -17], [-2, -9]], '#e88a2d'); poly(g, [[14, -2], [12, -17], [2, -9]], '#e88a2d'); ell(g, 0, 2, 15, 13, '#f7ad55'); circ(g, -6, 0, 2.3, COL.ink); circ(g, 6, 0, 2.3, COL.ink); ell(g, 0, 5, 2.5, 1.8, COL.pink); for (const s of [-1, 1]) { line(g, s * 7, 6, s * 15, 4, 1.2, COL.ink); line(g, s * 7, 8, s * 15, 9, 1.2, COL.ink); } },
@@ -1077,6 +1116,8 @@ function paintBoard(G) {
     if (t.k === 'board') { rr(g, x + 5, y + 7, 42, 32, 5, '#e8bd7c'); rr(g, x + 5, y + 34, 42, 5, 3, '#b98645'); poly(g, [[x + 36, y + 10], [x + 43, y + 10], [x + 43, y + 26], [x + 38, y + 26]], '#e6edf3'); rr(g, x + 37, y + 26, 6, 11, 2, '#3a2a3f'); }
     if (t.k === 'tarik') { rr(g, x + 4, y + 5, 44, 36, 8, '#dbe6ee'); rr(g, x + 7, y + 8, 38, 30, 6, '#a9bccb'); circ(g, x + 40, y + 13, 5, '#f4f8fb'); circ(g, x + 40, y + 13, 3, '#8a3f14'); }
     if (t.k === 'plates') { for (let i = 0; i < 4; i++) { ell(g, m, y + 32 - i * 5, 19, 11, '#9fb0c2'); ell(g, m, y + 30 - i * 5, 19, 11, '#fff'); } ell(g, m, y + 15, 12, 6.5, '#4fa85a'); }
+    if (t.k === 'boxes') { for (let i = 0; i < 3; i++) { rr(g, m - 19, y + 30 - i * 9, 38, 11, 2, '#a56a30'); rr(g, m - 19, y + 28 - i * 9, 38, 10, 2, '#d99b58'); } rr(g, m - 19, y + 4, 38, 9, 2, '#e8b679'); rr(g, m - 4, y + 4, 8, 9, 0, '#fff3dc'); }
+    if (t.k === 'ice') { rr(g, x + 4, y + 4, 44, 40, 6, '#1f6fb8'); rr(g, x + 8, y + 8, 36, 27, 4, '#c9efff'); put2(g, itemSpr({ t: 'icebox' }), m, y + 21); }
     if (t.k === 'trash') { rr(g, x + 10, y + 8, 32, 36, 5, '#4d5a5e'); ell(g, m, y + 12, 17, 9, '#6e7f84'); ell(g, m, y + 12, 12, 6, '#20282b'); }
     if (t.k === 'crate') { rr(g, x + 4, y + 2, 44, 42, 4, '#7d4c25'); rr(g, x + 7, y + 5, 38, 36, 3, '#c9935a'); g.fillStyle = 'rgba(80,40,10,.25)'; g.fillRect(x + 7, y + 16, 38, 2); g.fillRect(x + 7, y + 28, 38, 2); put2(g, itemSpr({ t: t.ing }), m, y + 23, 1); }
   }
@@ -1086,10 +1127,12 @@ function paintBoard(G) {
   return c;
 }
 const beltSpr = t => spr('belt' + t.bx + t.by, T * 2, T * 2, g => { g.rotate(Math.atan2(t.by, t.bx)); g.fillStyle = '#515a72'; g.fillRect(-T, -T, T * 2, T * 2); for (let i = -2; i < 2; i++) { g.strokeStyle = '#8c98b5'; g.lineWidth = 5; g.beginPath(); g.moveTo(i * 26 + 8, -11); g.lineTo(i * 26 + 18, 0); g.lineTo(i * 26 + 8, 11); g.stroke(); } });
-const bubble = (id, vip) => spr('bub' + id + vip, 136, 60, g => {
-  rr(g, -66, -29, 132, 54, 10, 'rgba(0,0,0,.25)'); poly(g, [[-8, 20], [8, 20], [0, 30]], vip ? '#ffdf80' : '#fff'); rr(g, -66, -30, 132, 52, 10, vip ? '#ffdf80' : '#fff'); rr(g, -14, -25, 76, 34, 7, vip ? '#e6b94a' : '#c3d3e6'); put2(g, dishSpr(id), -40, -6);
-  const c = RBY[id].drink ? [RAW_OF[RBY[id].c[0]]] : RBY[id].c, w = c.length > 3 ? 18 : 24; c.forEach((k, i) => put2(g, itemSpr({ t: k }, .66), 24 + (i - (c.length - 1) / 2) * w, -8, .66));
+const bubble = (id, vip, box, cold) => spr('bub' + id + vip + (box || '') + (cold ? 'c' : ''), 136, 60, g => {
+  const bg = vip ? '#ffdf80' : box ? RIDERS[box - 1].col : cold ? '#a9e2fb' : '#fff';
+  rr(g, -66, -29, 132, 54, 10, 'rgba(0,0,0,.25)'); poly(g, [[-8, 20], [8, 20], [0, 30]], bg); rr(g, -66, -30, 132, 52, 10, bg); rr(g, -14, -25, 76, 34, 7, vip ? '#e6b94a' : box ? '#fff3dc' : cold ? '#effbff' : '#c3d3e6'); put2(g, dishSpr(id, 1, !!box, cold), -40, -6);
+  const c = RBY[id].drink ? [RAW_OF[RBY[id].c[0]], ...cold ? ['icebox'] : []] : RBY[id].c, w = c.length > 3 ? 18 : 24; c.forEach((k, i) => put2(g, itemSpr({ t: k }, .66), 24 + (i - (c.length - 1) / 2) * w, -8, .66));
 });
+const bagSpr = n => spr('bag' + n, 40, 44, g => { const b = RIDERS[n - 1]; rr(g, -15, -13, 30, 28, 4, b.col); rr(g, -15, -13, 30, 8, 4, 'rgba(0,0,0,.18)'); circ(g, 0, 4, 8, '#fff'); text(g, b.n[0], 0, 9, 13, b.col); }, 1, 1.3);
 const ghostSpr = () => spr('ghost', 60, 64, g => { g.globalAlpha = .88; g.fillStyle = '#f3f0ff'; g.beginPath(); g.arc(0, -8, 18, Math.PI, 0); g.lineTo(18, 20); for (let i = 0; i < 4; i++) g.quadraticCurveTo(18 - i * 9 - 4.5, i % 2 ? 14 : 28, 18 - (i + 1) * 9, 20); g.fill(); circ(g, -6, -8, 3, COL.ink); circ(g, 6, -8, 3, COL.ink); ell(g, 0, 1, 3, 4, COL.ink); circ(g, -11, -2, 3, 'rgba(238,79,123,.4)'); circ(g, 11, -2, 3, 'rgba(238,79,123,.4)'); }, 1, 1.3);
 const catSpr = f => spr('cat' + f, 56, 44, g => { if (f) g.scale(-1, 1); g.strokeStyle = '#e88a2d'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-13, 6); g.quadraticCurveTo(-26, 0, -20, -13); g.stroke(); ell(g, -2, 7, 15, 9, '#f29c3d'); for (const x of [-11, -4, 5, 10]) rr(g, x, 12, 5, 8, 2, '#e88a2d'); poly(g, [[5, -4], [7, -16], [13, -8]], '#e88a2d'); poly(g, [[14, -8], [21, -16], [22, -3]], '#e88a2d'); circ(g, 13, -1, 10, '#f7ad55'); circ(g, 10, -2, 1.7, COL.ink); circ(g, 17, -2, 1.7, COL.ink); circ(g, 14, 2, 1.3, COL.pink); }, 1, 1.3);
 const lightSpr = () => spr('light', 260, 260, g => { const h = g.createRadialGradient(0, 0, 30, 0, 0, 130); h.addColorStop(0, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = h; g.fillRect(-130, -130, 260, 260); });
@@ -1110,13 +1153,13 @@ function paintHud(g, G, left) {
   if (G.combo) { ic('heart', 884); text(g, 'x' + (1 + Math.min(20, G.combo) * .1).toFixed(1), 946, 26, 22, '#ff9db8', 'right'); } else if (!G.c.daily) text(g, 'Level ' + G.c.night, 946, 25, 18, '#b9aee0', 'right');
 }
 function drawGame(g, G, V) {
-  const key = G.c.seed + G.loc.id + G.c.people + G.c.city + G.version + G.c.stoves + save.decor; if (key !== boardKey) { boardCv = paintBoard(G); boardKey = key; }
+  const key = G.c.seed + G.loc.id + G.c.people + G.c.city + G.version + G.c.stoves + G.c.box + G.c.ice + save.decor; if (key !== boardKey) { boardCv = paintBoard(G); boardKey = key; }
   setBack(key, boardCv); g.clearRect(0, 0, 960, 540); const now = V.now;
   for (const u of G.cust) {
-    const wait = u.state !== 'out', look = u.reg != null ? REGS[u.reg].L : u.L || (u.L = randLook(u.look)), f = u.pat / u.max;
+    const wait = u.state !== 'out', look = u.reg != null ? REGS[u.reg].L : u.L || (u.L = u.box ? { ...randLook(u.look), hat: RIDERS[u.box - 1].n, shirtCol: RIDERS[u.box - 1].col } : randLook(u.look)), f = u.pat / u.max;
     const mv = u.state !== 'wait', face = u.state === 'out' ? (u.vx > 0 ? 2 : 3) : u.state === 'in' ? (u.sx > u.x ? 2 : 3) : 0;
     put2(g, personSpr(look, face, mv ? 1 + Math.floor(now * 8) % 2 : 0, false, u.state === 'out' ? (u.happy ? '' : 'sad') : f < .3 ? 'sad' : ''), u.x, 130 + (f < .25 && u.state === 'wait' ? Math.sin(now * 40) * 1.5 : 0));
-    if (u.state === 'wait') { put2(g, bubble(u.dish, u.vip), u.x, 72); bar(g, u.x, 85, 116, f, f > .5 ? '#3fae5a' : f > .25 ? '#f59a23' : '#e2323c'); }
+    if (u.state === 'wait') { if (u.box) put2(g, bagSpr(u.box), u.x + 32, 122); put2(g, bubble(u.dish, u.vip, u.box, u.cold), u.x, 72); bar(g, u.x, 85, 116, f, f > .5 ? '#3fae5a' : f > .25 ? '#f59a23' : '#e2323c'); }
   }
   slice(g, boardCv, OY - 4, T + 4);
   for (const u of G.cust) if (u.reg != null && u.state === 'wait') put2(g, iconSpr('heart', .5), u.x + 19, 104, .5);
@@ -1682,7 +1725,7 @@ const NO_DIRECT = /[?&]relay\b/.test(location.search); // ?relay skips the direc
 // ---- Rooms: one device runs the game, the others send their moves and draw what it reports ----
 // room: { host, code, me (seat), all (host: guests), st (last room state), base (parts of the save that must come back) }
 // Guests with w only watch: they have no seat. room.watch is the same wish on the guest's side.
-const PROTO = 1, MAXP = 4, MAXW = 4; let room = null, roomNote = '', typed = '';
+const PROTO = 2, MAXP = 4, MAXW = 4; let room = null, roomNote = '', typed = '';
 const isGuest = () => !!room && !room.host, mySeats = () => !room ? everyone() : room.me < 0 ? [] : [room.me], players = () => room.all.filter(m => !m.w), watchers = () => room.all.filter(m => m.w && m.on);
 const num = (v, a, b) => clamp(Number.isFinite(+v) ? +v : 0, a, b), int = (v, a, b) => Math.round(num(v, a, b)), list = v => Array.isArray(v) ? v : [];
 const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, '').slice(0, 10);
@@ -1800,8 +1843,8 @@ const hostFx = l => { for (const m of room.all) if (m.on) m.fx = [...(m.fx || []
 // ---- Game state as short lists ----
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, ids = new WeakMap(); let nextId = 1;
 const idOf = o => { if (!ids.has(o)) ids.set(o, nextId++); return ids.get(o); };
-const packItem = it => !it ? 0 : it.t === 'plate' ? it.c : it.t, KNOWN = new Set(['burnt', ...Object.keys(ING), ...Object.keys(RAW_OF)]);
-const openItem = v => Array.isArray(v) ? { t: 'plate', c: v.filter(x => KNOWN.has(x)).slice(0, 6), by: 0 } : KNOWN.has(v) ? { t: v, c: null, by: 0 } : null;
+const packItem = it => !it ? 0 : it.t === 'plate' ? (it.box ? ['#', ...it.c] : it.c) : it.t, KNOWN = new Set(['burnt', ...Object.keys(DRINK), ...Object.keys(ING), ...Object.keys(RAW_OF)]);
+const openItem = v => Array.isArray(v) ? { t: 'plate', c: v.filter(x => KNOWN.has(x)).slice(0, 6), by: 0, box: v[0] === '#' } : KNOWN.has(v) ? { t: v, c: null, by: 0 } : null;
 const packInput = n => { const o = [r2(n.x), r2(n.y), n.act ? 1 : 0], a = n.aim; if (a || n.face) o.push(n.face ? [r2(n.face.x), r2(n.face.y)] : 0); if (a) o.push(a.tile ? ['t', a.tile.x, a.tile.y] : a.floor ? ['f', r1(a.floor.x), r1(a.floor.y)] : a.toss ? ['s', r1(a.toss.x), r1(a.toss.y)] : 0); return o; };
 function unpackInput(e) {
   e = list(e); const n = { x: num(e[0], -999, 999), y: num(e[1], -999, 999), act: !!e[2] }; if (Array.isArray(e[3])) n.face = { x: num(e[3][0], -1, 1), y: num(e[3][1], -1, 1) };
@@ -1813,7 +1856,7 @@ function packGame(G) {
   return { t: 's', g: room.gid, T: r2(G.t), v: [G.money, G.served, G.total, G.lost, G.combo, G.turn, G.tide ? 1 : 0, G.dark ? 1 : 0, r1(G.wind), G.version, G.warn], i: tiles, r: crates,
     p: G.p.map(p => [r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.fx), r2(p.fy), packItem(p.hold), r2(p.stun), p.moving ? 1 : 0, r2(p.shake), r2(p.bump)]),
     f: G.floor.map(f => [idOf(f), r1(f.x), r1(f.y), r1(f.t), packItem(f.it)]), y: G.fly.map(f => [idOf(f), r1(f.x), r1(f.y), r1(f.vx), r1(f.vy), r2(f.t), r2(f.life), packItem(f.it)]),
-    c: G.cust.map(u => [u.id, u.seat, u.dish, u.vip ? 1 : 0, r2(u.pat), r1(u.max), r1(u.x), ['in', 'wait', 'out'].indexOf(u.state), u.happy ? 1 : 0, r2(u.vx || 0), u.look, u.reg]),
+    c: G.cust.map(u => [u.id, u.seat, u.dish, u.vip ? 1 : 0, r2(u.pat), r1(u.max), r1(u.x), ['in', 'wait', 'out'].indexOf(u.state), u.happy ? 1 : 0, r2(u.vx || 0), u.look, u.reg, u.box, u.cold ? 1 : 0]),
     k: G.cat && [r1(G.cat.x), r1(G.cat.y), r2(G.cat.vx || 0), packItem(G.cat.it)], h: G.ghost && [r1(G.ghost.x), r1(G.ghost.y), r2(G.ghost.out)] };
 }
 
@@ -1869,7 +1912,7 @@ function takeSnap(s) {
   const K = room.known, keep = {}, same = (k, make) => keep[k] = K[k] || make();
   G.floor = list(s.f).flatMap(f => { const it = openItem(f[4]), id = 'f' + int(f[0], 0, 1e9); if (!it) return []; const o = same(id, () => ({ x: num(f[1], -99, 999), y: num(f[2], -99, 999) })); o.id = id; o.it = it; o.t = num(f[3], 0, 99); at.f[id] = [num(f[1], -99, 999), num(f[2], -99, 999)]; return [o]; });
   G.fly = list(s.y).flatMap(f => { const it = openItem(f[7]); return it ? [{ it, x: num(f[1], -99, 999), y: num(f[2], -99, 999), vx: num(f[3], -999, 999), vy: num(f[4], -999, 999), t: num(f[5], 0, 9), life: num(f[6], .01, 9) }] : []; });
-  G.cust = list(s.c).flatMap(u => { if (!RBY[u[2]]) return []; const id = 'c' + int(u[0], 0, 1e6), o = same(id, () => ({ x: num(u[6], -99, 1100) })); at.c[id] = num(u[6], -99, 1100); return [Object.assign(o, { id: int(u[0], 0, 1e6), key: id, seat: int(u[1], 0, SEATS - 1), dish: u[2], vip: !!u[3], pat: num(u[4], 0, 999), max: num(u[5], 1, 999), sx: 100 + int(u[1], 0, SEATS - 1) * 152, state: ['in', 'wait', 'out'][int(u[7], 0, 2)], happy: !!u[8], vx: num(u[9], -9, 9), look: int(u[10], 0, 1e6), reg: u[11] == null ? null : int(u[11], 0, REGS.length - 1) })]; });
+  G.cust = list(s.c).flatMap(u => { if (!RBY[u[2]]) return []; const id = 'c' + int(u[0], 0, 1e6), o = same(id, () => ({ x: num(u[6], -99, 1100) })); at.c[id] = num(u[6], -99, 1100); return [Object.assign(o, { id: int(u[0], 0, 1e6), key: id, seat: int(u[1], 0, SEATS - 1), dish: u[2], vip: !!u[3], pat: num(u[4], 0, 999), max: num(u[5], 1, 999), sx: 100 + int(u[1], 0, SEATS - 1) * 152, state: ['in', 'wait', 'out'][int(u[7], 0, 2)], happy: !!u[8], vx: num(u[9], -9, 9), look: int(u[10], 0, 1e6), reg: u[11] == null ? null : int(u[11], 0, REGS.length - 1), box: int(u[12], 0, RIDERS.length), cold: !!u[13] })]; });
   G.cat = Array.isArray(s.k) ? Object.assign(G.cat || { x: num(s.k[0], -99, 999), y: num(s.k[1], -99, 999) }, { vx: num(s.k[2], -1, 1), it: openItem(s.k[3]) }) : null; G.ghost = Array.isArray(s.h) ? Object.assign(G.ghost || { x: num(s.h[0], -99, 999), y: num(s.h[1], -99, 999) }, { out: num(s.h[2], 0, 2) }) : null;
   room.known = keep; room.snaps.push(at); if (room.snaps.length > 20) room.snaps.shift(); room.snapAt = performance.now();
   if (room.me < 0) { room.pred = null; return; }
@@ -1976,7 +2019,7 @@ const L10 = (id, l) => l.find(x => x.id === id);
 const stars = (n, h) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map(i => icon(i < n ? 'star' : 'star0', h)).join('')}</span>`;
 // The first new thing a level brings, as a picture.
 function newAt(n) {
-  const q = freshAt(n), out = [...q.dish.map(d => pic('d', d.id, 30)), ...q.events.map(e => icon(e.id, 28))];
+  const q = freshAt(n), out = [...q.dish.map(d => pic('d', d.id, 30)), ...q.events.map(e => icon(e.id, 28)), ...n === BOX_AT ? [icon('rider', 28)] : [], ...n === ICE_AT ? [icon('cold', 28)] : []];
   if (q.loc) out.unshift(icon(ICON[q.loc.id] ? q.loc.id : 'home', 30)); return out;
 }
 
@@ -2039,8 +2082,8 @@ function showMap(n, pg) {
   const rows = [0, 1, 2, 3, 4].map(r => { const c = chapterOf(base + r * 10 + 1), C = CITIES[c], open = base + r * 10 < save.night, S = SCENE[C.id], d = clamp(save.night - 1 - base - r * 10, 0, 9);
     return `<div class="band" style="top:${r * 89}px;background:${S.sky}"></div><button class="city ${open ? '' : 'shut'}" style="top:${r * 89 + 3}px" ${open ? `data-a="story:${c + 1}"` : 'disabled'} aria-label="${C.name} story">${pic('c', C.id, 56)}<b>${C.name}</b>${open ? icon('book', 20) : ''}</button><svg class="road" style="top:${r * 89}px" viewBox="0 0 580 80" aria-hidden="true"><path d="M132 40H564"/><path class="on" d="M132 40H${132 + d * 48}"/></svg>`; }).join('');
   const f = freshAt(sel), fresh = sel === save.night ? [f.loc && f.loc.id, ...f.events.map(e => e.id), ...f.dish.map(d => d.id)] : [], tag = (...x) => x.some(k => fresh.includes(k)) ? '<b class="new">New</b>' : '';
-  const card = (o, i) => { const es = [o.event, o.event2].filter(e => e && e !== 'calm'), pay = Math.round((o.event2 ? L10(o.event, EVENTS).mult * L10(o.event2, EVENTS).mult * 1.15 : L10(o.event, EVENTS).mult) * 100 - 100);
-    return `<button class="card" ${i ? '' : 'data-main'} data-a="cook:${i}" aria-label="Play"><canvas data-map="${i}"></canvas>${fresh.includes(o.loc) ? `<strong>${tag(o.loc)}</strong>` : ''}<span class="evs">${es.map(e => icon(e, 34)).join('')}${o.perk ? icon(o.perk === 'calm' ? 'music' : o.perk, 26) : ''}</span>${tag(o.event) ? '<b class="new ev">New</b>' : ''}
+  const card = (o, i) => { const X = extras(save, o, sel), es = [o.event, o.event2].filter(e => e && e !== 'calm'), pay = Math.round((o.event2 ? L10(o.event, EVENTS).mult * L10(o.event2, EVENTS).mult * 1.15 : L10(o.event, EVENTS).mult) * 100 - 100);
+    return `<button class="card" ${i ? '' : 'data-main'} data-a="cook:${i}" aria-label="Play"><canvas data-map="${i}"></canvas>${fresh.includes(o.loc) ? `<strong>${tag(o.loc)}</strong>` : ''}<span class="evs">${es.map(e => icon(e, 34)).join('')}${o.perk ? icon(o.perk === 'calm' ? 'music' : o.perk, 26) : ''}${X.box ? icon('rider', 30) : ''}${X.ice ? icon('cold', 28) : ''}</span>${tag(o.event) ? '<b class="new ev">New</b>' : ''}
       <span class="line"><span class="dishes">${o.menu.map(m => `<span>${pic('d', m, o.menu.length > 4 ? 26 : 32)}${tag(m)}</span>`).join('')}</span>${pay > 0 ? `<em>+${pay}%</em>` : ''}<i>Play</i></span></button>`; };
   const arrow = (d, k) => `<button data-a="pg:${d}" ${pageNo + d < 0 || pageNo + d > lastPage ? 'disabled' : ''} aria-label="${k}">${icon(k, 24)}</button>`;
   show('map', `<div class="top"><button data-a="home" aria-label="Title screen">${icon('home', 26)}</button><h2>Level ${sel} <small>/ ${end}</small></h2>${arrow(-1, 'back')}${arrow(1, 'next')}<span class="tot">${icon('star', 26)}${lvStars(save)} / ${end * 3}</span><span class="tot coins">${icon('coin', 26)}${save.coins}</span><button data-a="shop" class="${cheapest() ? 'gold' : ''}">${icon('shoes', 26)}Shop</button></div>
@@ -2097,6 +2140,7 @@ function startReady(cfg) {
   const chip = (i, t) => `<span class="chip">${icon(i, 30)}${t}</span>`, l = L10(cfg.loc, LOCS), chips = [];
   if (l.tip) chips.push(chip({ pasar: 'throw', pantai: 'pantai', feri: 'belt', kl: 'again', silang: 'silang', pulau: 'pulau', sushi: 'belt', ais: 'ais' }[l.id], l.tip));
   for (const e of [cfg.event, cfg.event2]) if (e && e !== 'calm') chips.push(chip(e, L10(e, EVENTS).tip));
+  if (cfg.box) chips.push(chip('box', 'Riders want a box')); if (cfg.ice) chips.push(chip('cold', 'Ice box for cold drinks'));
   if (cfg.perk) chips.push(chip(cfg.perk === 'calm' ? 'music' : cfg.perk, L10(cfg.perk, PERKS).tip)); if (cfg.night < 3 && !cfg.daily) chips.push(chip('throw', 'Throw to each other'));
   const own = BOOSTS.filter(b => !isGuest() && save.boost[b.id] > 0 && !cfg.daily && !cfg.boosted);
   show('ready', `<div class="panel"><header><button data-a="back" aria-label="Back">${icon('back', 24)}</button><h2>${cfg.daily ? 'Daily' : 'Level ' + cfg.night}</h2>${mySeats().length ? `<button data-a="set" aria-label="Controls" title="Controls">${icon('gear', 24)}</button>` : '<span></span>'}</header>${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}<div class="hows">${cfg.menu.map(howTo).join('')}</div>${own.length ? `<div class="chips">${own.map(b => `<button class="chip bo" data-a="use:${b.id}" aria-pressed="false">${icon(b.id, 28)}${b.tip} x${save.boost[b.id]}</button>`).join('')}</div>` : ''}<div class="whos n${save.people}">${everyone().map(cook).join('')}</div></div>`, { set: () => showSettings(() => startReady(cfg)), use: (id, n) => { const k = using.indexOf(id); if (k < 0) using.push(id); else using.splice(k, 1); n.classList.toggle('on', k < 0); n.setAttribute('aria-pressed', k < 0); }, rd: i => { if (!mySeats().includes(+i)) return; if (isGuest()) { room.link.send({ t: 'rd' }); markReady(+i); } else setReady(+i); }, back: () => isGuest() ? leaveRoom() : leave(cfg) }, 500);

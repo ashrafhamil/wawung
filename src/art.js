@@ -29,22 +29,29 @@ function dots(g, n, spread, r, f, seed) { const q = rng(seed); for (let i = 0; i
 function text(g, s, x, y, size, f, align, weight) { g.font = (weight || 700) + ' ' + size + 'px ' + FONT; g.textAlign = align || 'center'; g.fillStyle = f; g.fillText(s, x, y); }
 
 // Each drink has its own cup and colour, so orders can be told apart at a glance. done: pulled and ready to serve.
+// Ready drinks steam when hot, and carry ice and a blue straw when cold.
+function steam(g, y) { for (const x of [-4, 3]) { g.strokeStyle = '#fff'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - 4, y - 2, x, y - 4); g.quadraticCurveTo(x + 3, y - 5.5, x, y - 7); g.stroke(); } }
+function iceCube(g, x, y, r) { g.save(); g.translate(x, y); g.rotate(r); rr(g, -4.5, -4.5, 9, 9, 2, '#8fd8f5'); rr(g, -3, -3, 5, 5, 1.5, '#effbff'); g.restore(); }
+function iced(g, y) { line(g, 5, y + 2, 8, y - 7, 3.5, '#2f8fe0'); iceCube(g, -5, y - 1, .3); iceCube(g, 3, y - 2, -.35); }
 // Teh: a clear mug with a handle, milky orange, a thin layer of froth inside the glass.
-function tehMug(g, done) {
+function tehMug(g, done, cold) {
+  if (done && !cold) steam(g, -10);
   g.strokeStyle = '#a9cfe0'; g.lineWidth = 4; g.beginPath(); g.arc(9, 1, 6.5, -Math.PI / 2, Math.PI / 2); g.stroke(); rr(g, -12, -12, 21, 27, 4, '#e3f3fa'); rr(g, -9.5, -7, 16, 19.5, 3, done ? '#e07f3c' : '#a3300c');
-  if (done) { rr(g, -9.5, -9, 16, 6, 2.5, '#f6d3a6'); circ(g, -5, -5, 1.3, '#fff0d8'); circ(g, 1, -6.5, 1.5, '#fff0d8'); } line(g, -6, 0, -6, 9, 2, 'rgba(255,255,255,.55)');
+  if (done) { rr(g, -9.5, -9, 16, 6, 2.5, '#f6d3a6'); circ(g, -5, -5, 1.3, '#fff0d8'); circ(g, 1, -6.5, 1.5, '#fff0d8'); } if (cold) iced(g, -9); line(g, -6, 0, -6, 9, 2, 'rgba(255,255,255,.55)');
 }
-// Choc malt: a tall green cup, with a straw once it is ready.
-function maltCup(g, done) {
-  if (done) { line(g, 2, -6, 5, -14, 3.5, '#ffc233'); line(g, 5, -14, 10, -14, 3.5, '#ffc233'); } poly(g, [[-10, -7], [10, -7], [7, 15], [-7, 15]], '#1f9d4d'); poly(g, [[-9, 0], [9, 0], [8.6, 3], [-8.6, 3]], '#c9f27a'); poly(g, [[-8.2, 6], [8.2, 6], [7.8, 9], [-7.8, 9]], '#c9f27a');
-  ell(g, 0, -7, 10, 4, '#167a3a'); ell(g, 0, -7, 8, 2.8, done ? '#9a6238' : '#3d1c0c'); if (done) { circ(g, -4, -7.5, 1.8, '#e8c9a4'); circ(g, -1, -6.3, 1.4, '#e8c9a4'); }
+// Choc malt: a tall green cup.
+function maltCup(g, done, cold) {
+  if (done && !cold) steam(g, -9); poly(g, [[-10, -7], [10, -7], [7, 15], [-7, 15]], '#1f9d4d'); poly(g, [[-9, 0], [9, 0], [8.6, 3], [-8.6, 3]], '#c9f27a'); poly(g, [[-8.2, 6], [8.2, 6], [7.8, 9], [-7.8, 9]], '#c9f27a');
+  ell(g, 0, -7, 10, 4, '#167a3a'); ell(g, 0, -7, 8, 2.8, done ? '#9a6238' : '#3d1c0c'); if (done) { circ(g, -4, -7.5, 1.8, '#e8c9a4'); circ(g, -1, -6.3, 1.4, '#e8c9a4'); } if (cold) iced(g, -8);
 }
 // Kopi: a low white cup with a blue rim, on a saucer.
-function kopiCup(g, done) {
+function kopiCup(g, done, cold) {
+  if (done && !cold) steam(g, -9);
   ell(g, 0, 12, 17, 4.5, '#2f6fd0'); ell(g, 0, 11, 14, 3, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 3.5; g.beginPath(); g.arc(12, 0, 5, -Math.PI / 2, Math.PI / 2); g.stroke(); g.beginPath(); g.fillStyle = '#fff'; g.moveTo(-13, -6); g.lineTo(13, -6); g.quadraticCurveTo(12, 11, 5, 11); g.lineTo(-5, 11); g.quadraticCurveTo(-12, 11, -13, -6); g.fill();
-  ell(g, 0, -6, 13, 5, '#2f6fd0'); ell(g, 0, -6, 11, 3.8, done ? '#ecd2ac' : '#1d0f0a'); if (done) ell(g, 0, -6, 5, 1.7, '#8a5a35'); for (const x of [-6, 0, 6]) circ(g, x, 3, 1.7, '#2f6fd0');
+  ell(g, 0, -6, 13, 5, '#2f6fd0'); ell(g, 0, -6, 11, 3.8, done ? '#ecd2ac' : '#1d0f0a'); if (done) ell(g, 0, -6, 5, 1.7, '#8a5a35'); for (const x of [-6, 0, 6]) circ(g, x, 3, 1.7, '#2f6fd0'); if (cold) iced(g, -8);
 }
 const FOOD = {
+  iteh(g) { tehMug(g, true, true); }, imilo(g) { maltCup(g, true, true); }, ikopi(g) { kopiCup(g, true, true); }, icebox(g) { iceCube(g, -6, 5, .2); iceCube(g, 6, 4, -.25); iceCube(g, 0, -6, .5); },
   rice(g) { ell(g, 0, 3, 14, 10, '#d9dfe6'); ell(g, 0, 1, 13, 10, '#fff'); dots(g, 9, 8, 1.3, '#dfe5ea', 3); },
   sambal(g) { ell(g, 0, 4, 12, 7, '#8f1d17'); ell(g, 0, 2, 11, 7, '#cf3324'); dots(g, 6, 7, 1.5, '#f4b13d', 4); },
   kari(g) { ell(g, 0, 4, 14, 8, '#8a4a10'); ell(g, 0, 1, 12, 7, '#e08a1e'); circ(g, -4, 0, 2.5, '#f6b545'); circ(g, 5, 2, 2, '#b8341c'); },
@@ -87,15 +94,18 @@ function noodles(g, a, b) { ell(g, 0, 3, 15, 9, b); g.strokeStyle = a; g.lineWid
 function sticks(g, a, b) { for (const x of [-8, 0, 8]) { line(g, x - 2, 15, x + 2, -14, 2, '#e9cf9c'); line(g, x - .6, 5, x + 1.4, -9, 7, b); line(g, x - 1.2, 3, x + .6, -8, 4, a); } }
 const PLACE = { rice: [-6, 1], roti: [-3, -1], fmee: [-3, 0], cais: [0, 0], fsatay: [-6, 0], fegg: [7, -4], sambal: [9, 6], kari: [9, 6], fayam: [5, 5], ctimun: [10, 3], sirap: [0, -4], cdurian: [8, 0], ccili: [-9, 6], gula: [2, 5], fudang: [6, 3], kuah: [0, 0], kacang: [0, 6], kimchi: [8, 5], cikan: [6, 0], ctomato: [8, 4], fdaging: [2, 2], bun: [-1, -1], keju: [4, 5], fkentang: [-8, 0], fdori: [6, 3] };
 const LAYER = ['kuah', 'rice', 'roti', 'fmee', 'cais', 'fsatay', 'kimchi', 'fkentang', 'bun', 'fdori', 'fdaging', 'cikan', 'gula', 'keju', 'ctomato', 'fayam', 'fudang', 'fegg', 'kari', 'sambal', 'kacang', 'ctimun', 'cdurian', 'ccili', 'sirap'];
-function drawPlate(g, comps) {
-  ell(g, 0, 4, 23, 16, '#a9b8c9'); ell(g, 0, 2, 23, 16, '#fff'); ell(g, 0, 2, 17, 11, '#dfe9f2'); if (!comps.includes('cais')) ell(g, 0, 2, 17, 10, '#4fa85a', -.12);
+// An open brown takeaway box, with its lid up at the back.
+function drawBox(g) { poly(g, [[-19, -8], [-15, -20], [15, -20], [19, -8]], '#b8793a'); poly(g, [[-15, -9.500], [-12, -17.500], [12, -17.500], [15, -9.500]], '#d99b58'); poly(g, [[-22, -8], [22, -8], [17, 19], [-17, 19]], '#c98a48'); poly(g, [[-18, -5], [18, -5], [15, 11], [-15, 11]], '#fff3dc'); rr(g, -17, 13, 34, 6, 2, '#a56a30'); }
+function drawPlate(g, comps, box) {
+  if (box) { drawBox(g); g.translate(0, 1); g.scale(.86, .78); }
+  else { ell(g, 0, 4, 23, 16, '#a9b8c9'); ell(g, 0, 2, 23, 16, '#fff'); ell(g, 0, 2, 17, 11, '#dfe9f2'); if (!comps.includes('cais')) ell(g, 0, 2, 17, 10, '#4fa85a', -.12); }
   for (const k of LAYER) if (comps.includes(k)) {
     g.save(); g.translate(PLACE[k][0], PLACE[k][1]); g.scale(.72, .72);
     if (k === 'sirap') { poly(g, [[-9, 4], [0, -10], [9, 4], [4, 9], [0, 3], [-5, 10]], COL.pink); circ(g, 0, -10, 4, '#c22b55'); } else FOOD[k](g); g.restore();
   }
 }
-const itemSpr = (it, z) => it.t === 'plate' ? spr('pl:' + it.c.slice().sort(), 52, 44, g => drawPlate(g, it.c), z, 1.3) : spr(it.t, 40, 40, FOOD[it.t], z, 1.3);
-const dishSpr = (id, z) => itemSpr(RBY[id].drink ? { t: RBY[id].c[0] } : { t: 'plate', c: RBY[id].c }, z);
+const itemSpr = (it, z) => it.t === 'plate' ? spr((it.box ? 'bx:' : 'pl:') + it.c.slice().sort(), 52, 44, g => drawPlate(g, it.c, it.box), z, 1.3) : spr(it.t, 40, 40, FOOD[it.t], z, 1.3);
+const dishSpr = (id, z, box, cold) => itemSpr(RBY[id].drink ? { t: cold ? ICED[RBY[id].c[0]] : RBY[id].c[0] } : { t: 'plate', c: RBY[id].c, box }, z);
 function put2(g, c, x, y, s) { const w = c.width / c.k * (s || 1), h = c.height / c.k * (s || 1); g.drawImage(c, snap(x - w / 2), snap(y - h / 2), w, h); }
 
 function drawHat(g, id, y) {
@@ -113,7 +123,8 @@ function drawHat(g, id, y) {
   if (id === 'cap') { g.fillStyle = '#e2323c'; g.beginPath(); g.arc(0, y + 5, 15.5, Math.PI, 0); g.fill(); rr(g, 2, y + 1, 22, 5, 2.5, '#a81e2b'); circ(g, 0, y - 10, 2, '#fff'); }
   if (id === 'bunny') for (const s of [-1, 1]) { ell(g, s * 7, y - 12, 5, 14, '#fff', s * .15); ell(g, s * 7, y - 11, 2.5, 10, '#ffb3c8', s * .15); }
   if (id === 'cowboy') { ell(g, 0, y + 3, 25, 5, '#8a5a2b'); g.fillStyle = '#a8713a'; g.beginPath(); g.moveTo(-13, y + 2); g.quadraticCurveTo(-13, y - 18, -4, y - 14); g.quadraticCurveTo(0, y - 11, 4, y - 14); g.quadraticCurveTo(13, y - 18, 13, y + 2); g.fill(); rr(g, -13, y - 2, 26, 4, 0, '#4a2f22'); }
-  if (id === 'helmet') { g.fillStyle = '#ffc233'; g.beginPath(); g.arc(0, y + 9, 17.5, Math.PI, 0); g.fill(); rr(g, -17.500, y + 7, 7, 12, 3, '#ffc233'); rr(g, 10.500, y + 7, 7, 12, 3, '#ffc233'); rr(g, -3, y - 8, 6, 15, 2, '#e2323c'); }
+  const rd = RIDERS.find(r => r.n === id), hc = rd ? rd.col : '#ffc233';
+  if (id === 'helmet' || rd) { g.fillStyle = hc; g.beginPath(); g.arc(0, y + 9, 17.5, Math.PI, 0); g.fill(); rr(g, -17.500, y + 7, 7, 12, 3, hc); rr(g, 10.500, y + 7, 7, 12, 3, hc); rr(g, -3, y - 8, 6, 15, 2, rd ? '#fff' : '#e2323c'); }
   if (id === 'pirate') { g.fillStyle = '#1f1b33'; g.beginPath(); g.moveTo(-23, y + 4); g.quadraticCurveTo(-14, y - 8, -8, y - 12); g.quadraticCurveTo(0, y - 19, 8, y - 12); g.quadraticCurveTo(14, y - 8, 23, y + 4); g.quadraticCurveTo(0, y - 3, -23, y + 4); g.fill(); circ(g, 0, y - 7, 4, '#fff'); circ(g, -1.500, y - 7.500, 1, '#1f1b33'); circ(g, 1.500, y - 7.500, 1, '#1f1b33'); }
   if (id === 'unicorn') { poly(g, [[-5, y], [0, y - 23], [5, y]], '#ffe27a'); line(g, -3, y - 5, 4, y - 8, 1.6, '#e8849a'); line(g, -2, y - 11, 2.5, y - 14, 1.6, '#e8849a'); circ(g, -11, y + 1, 5, '#ff9db8'); circ(g, 11, y + 1, 5, '#8fd4ec'); }
   if (id === 'hachi') { rr(g, -14.500, y + 3, 29, 5, 1, '#fff'); circ(g, 0, y + 5.500, 2.3, '#e2323c'); poly(g, [[13, y + 4], [24, y - 2], [22, y + 6]], '#fff'); }
@@ -163,6 +174,7 @@ const ring = (g, x, y, r, w, f, a, b) => { g.strokeStyle = f; g.lineWidth = w; g
 const note = (g, f) => { ell(g, -8, 11, 6, 4.5, f, -.3); ell(g, 9, 8, 6, 4.5, f, -.3); line(g, -3, 10, -3, -11, 3, f); line(g, 14, 7, 14, -14, 3, f); poly(g, [[-4.500, -13], [15.500, -16], [15.500, -9], [-4.500, -6]], f); };
 // Pictures used instead of words. 40x40, centred.
 const ICON = {
+  rider(g) { g.save(); g.translate(0, 24); g.scale(1.05, 1.05); paintPerson(g, { hair: 0, skin: 1, shirtCol: RIDERS[0].col, hat: RIDERS[0].n }, 0, 0, false, ''); g.restore(); }, box(g) { g.scale(.85, .85); drawBox(g); }, cold(g) { FOOD.icebox(g); },
   calm(g) { circ(g, -1, 0, 14, '#ffe08a'); ell(g, -5, -4, 3, 3, '#f2c65a'); circ(g, 4, 5, 3.5, '#f2c65a'); circ(g, 5, -6, 2, '#f2c65a'); },
   rain(g) { circ(g, -7, -5, 8, '#dce8f5'); circ(g, 5, -8, 10, '#dce8f5'); rr(g, -15, -7, 31, 10, 5, '#dce8f5'); for (const x of [-9, 0, 9]) line(g, x + 1, 8, x - 2, 15, 3.5, '#59c3f0'); },
   cat(g) { poly(g, [[-14, -2], [-12, -17], [-2, -9]], '#e88a2d'); poly(g, [[14, -2], [12, -17], [2, -9]], '#e88a2d'); ell(g, 0, 2, 15, 13, '#f7ad55'); circ(g, -6, 0, 2.3, COL.ink); circ(g, 6, 0, 2.3, COL.ink); ell(g, 0, 5, 2.5, 1.8, COL.pink); for (const s of [-1, 1]) { line(g, s * 7, 6, s * 15, 4, 1.2, COL.ink); line(g, s * 7, 8, s * 15, 9, 1.2, COL.ink); } },
@@ -272,6 +284,8 @@ function paintBoard(G) {
     if (t.k === 'board') { rr(g, x + 5, y + 7, 42, 32, 5, '#e8bd7c'); rr(g, x + 5, y + 34, 42, 5, 3, '#b98645'); poly(g, [[x + 36, y + 10], [x + 43, y + 10], [x + 43, y + 26], [x + 38, y + 26]], '#e6edf3'); rr(g, x + 37, y + 26, 6, 11, 2, '#3a2a3f'); }
     if (t.k === 'tarik') { rr(g, x + 4, y + 5, 44, 36, 8, '#dbe6ee'); rr(g, x + 7, y + 8, 38, 30, 6, '#a9bccb'); circ(g, x + 40, y + 13, 5, '#f4f8fb'); circ(g, x + 40, y + 13, 3, '#8a3f14'); }
     if (t.k === 'plates') { for (let i = 0; i < 4; i++) { ell(g, m, y + 32 - i * 5, 19, 11, '#9fb0c2'); ell(g, m, y + 30 - i * 5, 19, 11, '#fff'); } ell(g, m, y + 15, 12, 6.5, '#4fa85a'); }
+    if (t.k === 'boxes') { for (let i = 0; i < 3; i++) { rr(g, m - 19, y + 30 - i * 9, 38, 11, 2, '#a56a30'); rr(g, m - 19, y + 28 - i * 9, 38, 10, 2, '#d99b58'); } rr(g, m - 19, y + 4, 38, 9, 2, '#e8b679'); rr(g, m - 4, y + 4, 8, 9, 0, '#fff3dc'); }
+    if (t.k === 'ice') { rr(g, x + 4, y + 4, 44, 40, 6, '#1f6fb8'); rr(g, x + 8, y + 8, 36, 27, 4, '#c9efff'); put2(g, itemSpr({ t: 'icebox' }), m, y + 21); }
     if (t.k === 'trash') { rr(g, x + 10, y + 8, 32, 36, 5, '#4d5a5e'); ell(g, m, y + 12, 17, 9, '#6e7f84'); ell(g, m, y + 12, 12, 6, '#20282b'); }
     if (t.k === 'crate') { rr(g, x + 4, y + 2, 44, 42, 4, '#7d4c25'); rr(g, x + 7, y + 5, 38, 36, 3, '#c9935a'); g.fillStyle = 'rgba(80,40,10,.25)'; g.fillRect(x + 7, y + 16, 38, 2); g.fillRect(x + 7, y + 28, 38, 2); put2(g, itemSpr({ t: t.ing }), m, y + 23, 1); }
   }
@@ -281,10 +295,12 @@ function paintBoard(G) {
   return c;
 }
 const beltSpr = t => spr('belt' + t.bx + t.by, T * 2, T * 2, g => { g.rotate(Math.atan2(t.by, t.bx)); g.fillStyle = '#515a72'; g.fillRect(-T, -T, T * 2, T * 2); for (let i = -2; i < 2; i++) { g.strokeStyle = '#8c98b5'; g.lineWidth = 5; g.beginPath(); g.moveTo(i * 26 + 8, -11); g.lineTo(i * 26 + 18, 0); g.lineTo(i * 26 + 8, 11); g.stroke(); } });
-const bubble = (id, vip) => spr('bub' + id + vip, 136, 60, g => {
-  rr(g, -66, -29, 132, 54, 10, 'rgba(0,0,0,.25)'); poly(g, [[-8, 20], [8, 20], [0, 30]], vip ? '#ffdf80' : '#fff'); rr(g, -66, -30, 132, 52, 10, vip ? '#ffdf80' : '#fff'); rr(g, -14, -25, 76, 34, 7, vip ? '#e6b94a' : '#c3d3e6'); put2(g, dishSpr(id), -40, -6);
-  const c = RBY[id].drink ? [RAW_OF[RBY[id].c[0]]] : RBY[id].c, w = c.length > 3 ? 18 : 24; c.forEach((k, i) => put2(g, itemSpr({ t: k }, .66), 24 + (i - (c.length - 1) / 2) * w, -8, .66));
+const bubble = (id, vip, box, cold) => spr('bub' + id + vip + (box || '') + (cold ? 'c' : ''), 136, 60, g => {
+  const bg = vip ? '#ffdf80' : box ? RIDERS[box - 1].col : cold ? '#a9e2fb' : '#fff';
+  rr(g, -66, -29, 132, 54, 10, 'rgba(0,0,0,.25)'); poly(g, [[-8, 20], [8, 20], [0, 30]], bg); rr(g, -66, -30, 132, 52, 10, bg); rr(g, -14, -25, 76, 34, 7, vip ? '#e6b94a' : box ? '#fff3dc' : cold ? '#effbff' : '#c3d3e6'); put2(g, dishSpr(id, 1, !!box, cold), -40, -6);
+  const c = RBY[id].drink ? [RAW_OF[RBY[id].c[0]], ...cold ? ['icebox'] : []] : RBY[id].c, w = c.length > 3 ? 18 : 24; c.forEach((k, i) => put2(g, itemSpr({ t: k }, .66), 24 + (i - (c.length - 1) / 2) * w, -8, .66));
 });
+const bagSpr = n => spr('bag' + n, 40, 44, g => { const b = RIDERS[n - 1]; rr(g, -15, -13, 30, 28, 4, b.col); rr(g, -15, -13, 30, 8, 4, 'rgba(0,0,0,.18)'); circ(g, 0, 4, 8, '#fff'); text(g, b.n[0], 0, 9, 13, b.col); }, 1, 1.3);
 const ghostSpr = () => spr('ghost', 60, 64, g => { g.globalAlpha = .88; g.fillStyle = '#f3f0ff'; g.beginPath(); g.arc(0, -8, 18, Math.PI, 0); g.lineTo(18, 20); for (let i = 0; i < 4; i++) g.quadraticCurveTo(18 - i * 9 - 4.5, i % 2 ? 14 : 28, 18 - (i + 1) * 9, 20); g.fill(); circ(g, -6, -8, 3, COL.ink); circ(g, 6, -8, 3, COL.ink); ell(g, 0, 1, 3, 4, COL.ink); circ(g, -11, -2, 3, 'rgba(238,79,123,.4)'); circ(g, 11, -2, 3, 'rgba(238,79,123,.4)'); }, 1, 1.3);
 const catSpr = f => spr('cat' + f, 56, 44, g => { if (f) g.scale(-1, 1); g.strokeStyle = '#e88a2d'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-13, 6); g.quadraticCurveTo(-26, 0, -20, -13); g.stroke(); ell(g, -2, 7, 15, 9, '#f29c3d'); for (const x of [-11, -4, 5, 10]) rr(g, x, 12, 5, 8, 2, '#e88a2d'); poly(g, [[5, -4], [7, -16], [13, -8]], '#e88a2d'); poly(g, [[14, -8], [21, -16], [22, -3]], '#e88a2d'); circ(g, 13, -1, 10, '#f7ad55'); circ(g, 10, -2, 1.7, COL.ink); circ(g, 17, -2, 1.7, COL.ink); circ(g, 14, 2, 1.3, COL.pink); }, 1, 1.3);
 const lightSpr = () => spr('light', 260, 260, g => { const h = g.createRadialGradient(0, 0, 30, 0, 0, 130); h.addColorStop(0, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = h; g.fillRect(-130, -130, 260, 260); });
@@ -305,13 +321,13 @@ function paintHud(g, G, left) {
   if (G.combo) { ic('heart', 884); text(g, 'x' + (1 + Math.min(20, G.combo) * .1).toFixed(1), 946, 26, 22, '#ff9db8', 'right'); } else if (!G.c.daily) text(g, 'Level ' + G.c.night, 946, 25, 18, '#b9aee0', 'right');
 }
 function drawGame(g, G, V) {
-  const key = G.c.seed + G.loc.id + G.c.people + G.c.city + G.version + G.c.stoves + save.decor; if (key !== boardKey) { boardCv = paintBoard(G); boardKey = key; }
+  const key = G.c.seed + G.loc.id + G.c.people + G.c.city + G.version + G.c.stoves + G.c.box + G.c.ice + save.decor; if (key !== boardKey) { boardCv = paintBoard(G); boardKey = key; }
   setBack(key, boardCv); g.clearRect(0, 0, 960, 540); const now = V.now;
   for (const u of G.cust) {
-    const wait = u.state !== 'out', look = u.reg != null ? REGS[u.reg].L : u.L || (u.L = randLook(u.look)), f = u.pat / u.max;
+    const wait = u.state !== 'out', look = u.reg != null ? REGS[u.reg].L : u.L || (u.L = u.box ? { ...randLook(u.look), hat: RIDERS[u.box - 1].n, shirtCol: RIDERS[u.box - 1].col } : randLook(u.look)), f = u.pat / u.max;
     const mv = u.state !== 'wait', face = u.state === 'out' ? (u.vx > 0 ? 2 : 3) : u.state === 'in' ? (u.sx > u.x ? 2 : 3) : 0;
     put2(g, personSpr(look, face, mv ? 1 + Math.floor(now * 8) % 2 : 0, false, u.state === 'out' ? (u.happy ? '' : 'sad') : f < .3 ? 'sad' : ''), u.x, 130 + (f < .25 && u.state === 'wait' ? Math.sin(now * 40) * 1.5 : 0));
-    if (u.state === 'wait') { put2(g, bubble(u.dish, u.vip), u.x, 72); bar(g, u.x, 85, 116, f, f > .5 ? '#3fae5a' : f > .25 ? '#f59a23' : '#e2323c'); }
+    if (u.state === 'wait') { if (u.box) put2(g, bagSpr(u.box), u.x + 32, 122); put2(g, bubble(u.dish, u.vip, u.box, u.cold), u.x, 72); bar(g, u.x, 85, 116, f, f > .5 ? '#3fae5a' : f > .25 ? '#f59a23' : '#e2323c'); }
   }
   slice(g, boardCv, OY - 4, T + 4);
   for (const u of G.cust) if (u.reg != null && u.state === 'wait') put2(g, iconSpr('heart', .5), u.x + 19, 104, .5);
